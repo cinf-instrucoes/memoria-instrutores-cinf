@@ -1,0 +1,378 @@
+'use strict';
+// Regras de submissão, confirmação e mescla. Funções puras: nunca alteram o estado recebido.
+if (typeof require === 'function' && typeof module !== 'undefined') { Object.assign(globalThis, require('./core.js')); }
+
+/**
+ * @typedef {{chave, nomeGuerra, turma: number|null, nomeCompleto, token, criadoEm, criadoPor}} Militar
+ * @typedef {{id, chave, ano, postos: string[], funcoes: string[], funcaoOutra, status, informadoPor: string,
+ *   corroboradoPor: string[], confirmadoPor: string, nota, criadoEm, atualizadoEm}} Passagem
+ * @typedef {{whatsapp, chave: string|null, nomeGuerra, turma: number|null, modo}} RegistroInformante
+ * @typedef {{militares: Militar[], passagens: Passagem[], informantes: RegistroInformante[], idsEnvio: string[]}} Estado
+ * @typedef {{modo: 'PROPRIO'|'PARA_OUTRO', nomeGuerra, turma: number|null, whatsapp, chave: string|null,
+ *   identidadesNoAparelho: string[]}} Informante
+ * @typedef {{agora: string, anoAtual: number, gerarId: Function, gerarChave: Function, gerarToken: Function}} Ctx
+ */
+
+const MOTIVOS_CONTESTACAO = ['ANO', 'POSTO', 'FUNCAO', 'NOME', 'NAO_FOI_INSTRUTOR', 'OUTRO'];
+
+function idInformante(inf) {
+  return inf.chave || 'w:' + normalizarWhatsApp(inf.whatsapp);
+}
+
+function anoProximo(a, b) {
+  return Math.abs(a - b) <= 1;
+}
+
+function podeCorroborar(chaveInformante, ano, passagens) {
+  if (!chaveInformante) return false;
+  return passagens.some((p) => p.chave === chaveInformante && p.status !== 'REJEITADO' && anoProximo(p.ano, ano));
+}
+
+function turmaCompativel(a, b) {
+  return a === null || a === undefined || b === null || b === undefined || a === b;
+}
+
+function resolverMilitar(item, estado) {
+  const nome = chaveNome(item.nomeGuerra);
+  const turma = item.turma === undefined ? null : item.turma;
+  const candidatos = estado.militares.filter((m) => {
+    if (chaveNome(m.nomeGuerra) !== nome || !turmaCompativel(m.turma, turma)) return false;
+    if (turma !== null && m.turma === turma) return true;
+    return estado.passagens.some((p) => p.chave === m.chave && p.status !== 'REJEITADO' && anoProximo(p.ano, item.ano));
+  });
+  if (candidatos.length === 1) return { chave: candidatos[0].chave, ambiguo: false };
+  return { chave: null, ambiguo: candidatos.length > 1 };
+}
+
+function conjunto(a) {
+  return (a || []).slice().sort().join('|');
+}
+
+function mesmosValores(a, b) {
+  return conjunto(a.postos) === conjunto(b.postos) && conjunto(a.funcoes) === conjunto(b.funcoes);
+}
+
+function juntarNota(nota, texto) {
+  return nota ? nota + ' | ' + texto : texto;
+}
+
+function resultadoVazio() {
+  return { ok: true, erros: [], itens: [], avisos: [], informanteChave: null, militaresNovos: [], passagensNovas: [],
+    passagensAlteradas: [], informantesAtualizados: [], alertas: [], avisar: [] };
+}
+
+// Visão de trabalho sobre as passagens: clona uma passagem existente na primeira alteração.
+function criarTrabalho(estado, ctx) {
+  const novas = [];
+  const alteradas = new Map();
+  return {
+    novas,
+    alteradas,
+    todas() {
+      return estado.passagens.map((p) => alteradas.get(p.id) || p).concat(novas);
+    },
+    obter(id) {
+      if (alteradas.has(id)) return alteradas.get(id);
+      return estado.passagens.find((p) => p.id === id) || novas.find((p) => p.id === id) || null;
+    },
+    alterar(p) {
+      if (novas.indexOf(p) >= 0) return p;
+      if (!alteradas.has(p.id)) {
+        alteradas.set(p.id, Object.assign({}, p, { postos: p.postos.slice(), funcoes: p.funcoes.slice(), corroboradoPor: p.corroboradoPor.slice() }));
+      }
+      const c = alteradas.get(p.id);
+      c.atualizadoEm = ctx.agora;
+      return c;
+    },
+    criar(dados) {
+      const p = Object.assign({ id: ctx.gerarId(), funcaoOutra: '', corroboradoPor: [], confirmadoPor: '', nota: '',
+        criadoEm: ctx.agora, atualizadoEm: ctx.agora }, dados);
+      novas.push(p);
+      return p;
+    }
+  };
+}
+
+// Regra 5: tenta corroborar; devolve null se aplicada, ou o motivo do aviso.
+function corroborar(trab, p, quem, chaveInf) {
+  const ano = p.ano;
+  if (p.informadoPor === quem) return 'Você mesmo informou o registro de ' + ano + '; não é possível corroborá-lo.';
+  if (chaveInf && chaveInf === p.chave) return 'O registro de ' + ano + ' é seu; use o link de confirmação.';
+  if (p.corroboradoPor.indexOf(quem) >= 0) return 'Você já havia corroborado o registro de ' + ano + '.';
+  if (!podeCorroborar(chaveInf, ano, trab.todas())) {
+    return 'Só pode corroborar o registro de ' + ano + ' quem foi instrutor em ' + (ano - 1) + ', ' + ano + ' ou ' + (ano + 1) + '.';
+  }
+  const c = trab.alterar(p);
+  c.corroboradoPor.push(quem);
+  if (c.status === 'PENDENTE' && c.corroboradoPor.length >= CONFIG.CORROBORACOES_PARA_CONFIRMAR) {
+    c.status = 'CONFIRMADO';
+    c.confirmadoPor = 'CORROBORACAO';
+  }
+  return null;
+}
+
+function alertasIdentidade(estado, inf, wa, chaveAtual) {
+  const alertas = [];
+  const outros = estado.informantes.filter((reg) => normalizarWhatsApp(reg.whatsapp) === wa).filter((reg) => {
+    if (reg.chave && chaveAtual && reg.chave !== chaveAtual) return true;
+    return inf.modo === 'PROPRIO' && reg.modo === 'PROPRIO' && chaveNome(reg.nomeGuerra) !== chaveNome(inf.nomeGuerra);
+  });
+  if (outros.length) {
+    alertas.push({ tipo: 'WHATSAPP_MULTIPLAS_IDENTIDADES',
+      detalhe: 'WhatsApp ' + wa + ' usado por ' + (chaveAtual || chaveNome(inf.nomeGuerra)) + ' e por ' +
+        outros.map((o) => o.chave || chaveNome(o.nomeGuerra)).join(', ') });
+  }
+  if (inf.modo === 'PROPRIO') {
+    const ids = (inf.identidadesNoAparelho || []).filter((id) => id && id !== chaveAtual);
+    if (ids.length) {
+      alertas.push({ tipo: 'APARELHO_MULTIPLAS_IDENTIDADES',
+        detalhe: 'Aparelho usado por ' + (chaveAtual || chaveNome(inf.nomeGuerra)) + ' e por ' + ids.join(', ') });
+    }
+  }
+  return alertas;
+}
+
+function registroInformante(inf, wa, chave) {
+  return { whatsapp: wa, chave: chave || null, nomeGuerra: normalizarNomeGuerra(inf.nomeGuerra),
+    turma: inf.turma === undefined ? null : inf.turma, modo: inf.modo };
+}
+
+function aplicarRegistrar(estado, sub, ctx, res, trab) {
+  const inf = sub.informante;
+  const proprioModo = inf.modo === 'PROPRIO';
+  const itens = sub.itens || [];
+  const FALTA_CHAVE = '#informante';
+
+  // Validação e escolha do militar (alvo) de cada item.
+  const novosPorNome = new Map(); // chaveNome|turma -> {chave: null, ambiguo, item}
+  const info = itens.map((item, indice) => {
+    const proprio = proprioModo && (inf.chave ? item.chave === inf.chave
+      : chaveNome(item.nomeGuerra) === chaveNome(inf.nomeGuerra) && (item.turma == null ? null : item.turma) === (inf.turma == null ? null : inf.turma));
+    const v = validarItem(item, { exigeTurma: proprio }, ctx.anoAtual);
+    const r = { indice, ok: true, erros: v.erros.slice(), avisos: v.avisos.slice() };
+    const x = { item, proprio, r, alvo: null };
+    if (r.erros.length) return x;
+    if (item.chave) {
+      if (!estado.militares.some((m) => m.chave === item.chave)) r.erros.push('Militar não encontrado.');
+      else x.alvo = item.chave;
+    } else if (proprio) {
+      x.alvo = inf.chave || FALTA_CHAVE;
+    } else {
+      const k = resolverMilitar(item, estado);
+      if (k.chave) x.alvo = k.chave;
+      else {
+        const nk = chaveNome(item.nomeGuerra) + '|' + (item.turma == null ? '' : item.turma);
+        if (!novosPorNome.has(nk)) novosPorNome.set(nk, { ambiguo: k.ambiguo, item, chave: null });
+        x.alvo = novosPorNome.get(nk);
+      }
+    }
+    return x;
+  });
+
+  // Progressão (R10): passagens CONFIRMADAS do militar + itens válidos dele neste envio.
+  const grupos = new Map();
+  info.filter((x) => !x.r.erros.length).forEach((x) => {
+    if (!grupos.has(x.alvo)) grupos.set(x.alvo, []);
+    grupos.get(x.alvo).push(x);
+  });
+  grupos.forEach((xs, alvo) => {
+    const chave = typeof alvo === 'string' ? alvo : null;
+    const confirmadas = chave ? estado.passagens.filter((p) => p.chave === chave && p.status === 'CONFIRMADO') : [];
+    const erros = validarProgressao(confirmadas.concat(xs.map((x) => x.item)));
+    if (erros.length) xs.forEach((x) => { x.r.erros.push.apply(x.r.erros, erros); });
+  });
+  const validos = info.filter((x) => !x.r.erros.length);
+
+  // Criação de militares: primeiro o do informante (uma única vez), depois os de terceiros.
+  const novoMilitar = (item, criadoPor) => {
+    const m = { chave: ctx.gerarChave(), nomeGuerra: normalizarNomeGuerra(item.nomeGuerra),
+      turma: item.turma == null ? null : item.turma, nomeCompleto: String(item.nomeCompleto || '').trim(),
+      token: ctx.gerarToken(), criadoEm: ctx.agora, criadoPor };
+    res.militaresNovos.push(m);
+    return m;
+  };
+  let informanteChave = proprioModo ? inf.chave || null : null;
+  if (validos.some((x) => x.alvo === FALTA_CHAVE)) {
+    const primeiro = validos.find((x) => x.alvo === FALTA_CHAVE).item;
+    informanteChave = novoMilitar(Object.assign({}, primeiro, { nomeGuerra: inf.nomeGuerra, turma: inf.turma }), 'w:' + normalizarWhatsApp(inf.whatsapp)).chave;
+    res.informanteChave = informanteChave;
+    validos.forEach((x) => { if (x.alvo === FALTA_CHAVE) x.alvo = informanteChave; });
+  }
+  const quem = inf.chave || informanteChave || idInformante(inf);
+  const chaveInf = inf.chave || informanteChave;
+  validos.forEach((x) => {
+    if (typeof x.alvo === 'string') return;
+    const novo = x.alvo;
+    if (!novo.chave) {
+      const m = novoMilitar(novo.item, quem);
+      novo.chave = m.chave;
+      res.avisar.push({ rotulo: rotulo(novo.item.postos, m.nomeGuerra, m.turma), token: m.token });
+      if (novo.ambiguo) {
+        res.alertas.push({ tipo: 'POSSIVEL_DUPLICATA', detalhe: 'Novo militar ' + m.chave + ' (' + m.nomeGuerra + ') criado: mais de um militar compatível já existe.' });
+      }
+    }
+    x.alvo = novo.chave;
+  });
+
+  // Aplicação item a item.
+  validos.forEach((x) => {
+    const { item, proprio, r } = x;
+    const chave = x.alvo;
+    const existentes = trab.todas().filter((p) => p.chave === chave && p.ano === item.ano && p.status !== 'REJEITADO');
+    const igual = existentes.find((p) => mesmosValores(p, item));
+    if (igual) {
+      if (proprio) {
+        if (igual.status === 'CONFIRMADO') { r.avisos.push('O registro de ' + item.ano + ' já estava confirmado.'); return; }
+        if (igual.status === 'DIVERGENTE') { r.avisos.push('O registro de ' + item.ano + ' tem informações diferentes e será analisado pelos curadores.'); return; }
+        const c = trab.alterar(igual);
+        c.status = 'CONFIRMADO';
+        c.confirmadoPor = 'AUTODECLARADO';
+      } else {
+        const aviso = corroborar(trab, igual, quem, chaveInf);
+        if (aviso) r.avisos.push(aviso);
+      }
+      return;
+    }
+    const base = { chave, ano: item.ano, postos: item.postos.slice(), funcoes: item.funcoes.slice(),
+      funcaoOutra: String(item.funcaoOutra || '').trim(), informadoPor: quem };
+    if (existentes.length) {
+      trab.criar(Object.assign(base, { status: 'DIVERGENTE' }));
+      existentes.forEach((p) => {
+        if (String(p.confirmadoPor).indexOf('CURADOR:') === 0 || p.status === 'DIVERGENTE') return;
+        trab.alterar(p).status = 'DIVERGENTE';
+      });
+      return;
+    }
+    trab.criar(Object.assign(base, proprio ? { status: 'CONFIRMADO', confirmadoPor: 'AUTODECLARADO' } : { status: 'PENDENTE' }));
+  });
+
+  info.forEach((x) => { x.r.ok = x.r.erros.length === 0; });
+  res.itens = info.map((x) => x.r);
+  res.ok = itens.length === 0 || res.itens.some((i) => i.ok);
+  return proprioModo ? informanteChave : inf.chave || null;
+}
+
+function aplicarSubmissao(estado, sub, ctx) {
+  const res = resultadoVazio();
+  // Regra 1: idempotência.
+  if (estado.idsEnvio.indexOf(sub.idEnvio) >= 0) return res;
+  // Regra 2: WhatsApp.
+  const inf = sub.informante || {};
+  const wa = normalizarWhatsApp(inf.whatsapp);
+  if (!wa) { res.ok = false; res.erros.push('Informe um WhatsApp válido'); return res; }
+
+  const trab = criarTrabalho(estado, ctx);
+  const quem = idInformante(inf);
+  let chaveAtual = inf.modo === 'PROPRIO' ? inf.chave || null : null;
+  let chaveRegistro = inf.chave || null;
+
+  if (sub.tipo === 'REGISTRAR') {
+    chaveRegistro = aplicarRegistrar(estado, sub, ctx, res, trab);
+    if (inf.modo === 'PROPRIO') chaveAtual = chaveRegistro;
+  } else if (sub.tipo === 'CORROBORAR') {
+    (sub.passagemIds || []).forEach((id) => {
+      const p = trab.obter(id);
+      if (!p || p.status === 'REJEITADO') { res.avisos.push('Registro não encontrado.'); return; }
+      const aviso = corroborar(trab, p, quem, inf.chave || null);
+      if (aviso) res.avisos.push(aviso);
+    });
+  } else if (sub.tipo === 'CONFIRMAR') {
+    const militar = estado.militares.find((m) => m.token && m.token === sub.token);
+    if (!militar) { res.ok = false; res.erros.push('Link de confirmação inválido'); return res; }
+    if (sub.souEu) {
+      res.informanteChave = militar.chave;
+      chaveAtual = chaveRegistro = militar.chave;
+    }
+    const autor = sub.souEu ? militar.chave : quem;
+    (sub.decisoes || []).forEach((d) => {
+      const p = trab.obter(d.passagemId);
+      if (!p || p.chave !== militar.chave || p.status === 'REJEITADO') { res.avisos.push('Registro não encontrado.'); return; }
+      if (!d.aceita) {
+        const c = trab.alterar(p);
+        c.status = 'DIVERGENTE';
+        c.nota = juntarNota(c.nota, 'Recusado pelo link — por ' + autor);
+        return;
+      }
+      if (!sub.souEu) {
+        const aviso = corroborar(trab, p, quem, inf.chave || null);
+        if (aviso) res.avisos.push(aviso);
+        return;
+      }
+      const postos = d.postos || p.postos;
+      const funcoes = d.funcoes || p.funcoes;
+      if (mesmosValores(p, { postos, funcoes })) {
+        if (p.status === 'CONFIRMADO') return;
+        const c = trab.alterar(p);
+        c.status = 'CONFIRMADO';
+        c.confirmadoPor = 'AUTODECLARADO';
+      } else {
+        const c = trab.alterar(p);
+        c.status = 'DIVERGENTE';
+        c.nota = juntarNota(c.nota, 'Correção pelo próprio: postos ' + postos.join('/') + '; funções ' + funcoes.join('/'));
+      }
+    });
+  } else if (sub.tipo === 'CONTESTAR') {
+    const p = trab.obter(sub.passagemId);
+    if (!p || p.status === 'REJEITADO') { res.ok = false; res.erros.push('Registro não encontrado'); return res; }
+    if (MOTIVOS_CONTESTACAO.indexOf(sub.motivo) < 0) { res.ok = false; res.erros.push('Motivo de contestação inválido'); return res; }
+    const c = trab.alterar(p);
+    c.status = 'DIVERGENTE';
+    c.nota = juntarNota(c.nota, 'Contestação (' + sub.motivo + '): ' + String(sub.texto || '').trim() + ' — por ' + quem);
+  } else {
+    res.ok = false;
+    res.erros.push('Tipo de envio desconhecido');
+    return res;
+  }
+
+  // Regra 3: alertas de identidade (nunca bloqueiam).
+  res.alertas = res.alertas.concat(alertasIdentidade(estado, inf, wa, chaveAtual));
+  res.passagensNovas = trab.novas;
+  res.passagensAlteradas = Array.from(trab.alteradas.values());
+  if (res.ok) res.informantesAtualizados.push(registroInformante(inf, wa, chaveRegistro));
+  return res;
+}
+
+function mesclarMilitares(estado, manter, remover, ctx) {
+  const trab = criarTrabalho(estado, ctx);
+  estado.passagens.filter((p) => p.chave === remover).forEach((orig) => {
+    const movida = trab.alterar(orig);
+    movida.chave = manter;
+    if (movida.status === 'REJEITADO') return;
+    const mantidas = trab.todas().filter((p) => p.chave === manter && p.id !== movida.id && p.ano === movida.ano && p.status !== 'REJEITADO');
+    if (!mantidas.length) return;
+    const igual = mantidas.find((p) => mesmosValores(p, movida));
+    if (igual) {
+      const k = trab.alterar(igual);
+      movida.corroboradoPor.forEach((id) => {
+        if (id !== k.informadoPor && id !== manter && k.corroboradoPor.indexOf(id) < 0) k.corroboradoPor.push(id);
+      });
+      if (k.status === 'PENDENTE' && k.corroboradoPor.length >= CONFIG.CORROBORACOES_PARA_CONFIRMAR) {
+        k.status = 'CONFIRMADO';
+        k.confirmadoPor = 'CORROBORACAO';
+      }
+      movida.status = 'REJEITADO';
+      movida.nota = juntarNota(movida.nota, 'Duplicata mesclada');
+    } else {
+      movida.status = 'DIVERGENTE';
+      mantidas.forEach((p) => { trab.alterar(p).status = 'DIVERGENTE'; });
+    }
+  });
+  return { passagensAlteradas: Array.from(trab.alteradas.values()) };
+}
+
+function paraPublico(estado) {
+  return {
+    militares: estado.militares.map((m) => ({ chave: m.chave, nomeGuerra: m.nomeGuerra, turma: m.turma })),
+    passagens: estado.passagens.filter((p) => p.status !== 'REJEITADO').map((p) => ({
+      id: p.id, chave: p.chave, ano: p.ano, postos: p.postos.slice(), funcoes: p.funcoes.slice(), funcaoOutra: p.funcaoOutra,
+      status: p.status,
+      autodeclarado: p.confirmadoPor === 'AUTODECLARADO' && p.corroboradoPor.length === 0,
+      nCorroboracoes: p.corroboradoPor.length,
+      corroboradoPor: p.corroboradoPor.filter((id) => String(id).indexOf('w:') !== 0)
+    }))
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = {
+  idInformante, podeCorroborar, resolverMilitar, aplicarSubmissao, mesclarMilitares, paraPublico
+};
