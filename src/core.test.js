@@ -1,0 +1,57 @@
+const test = require('node:test'); const assert = require('node:assert/strict'); const c = require('./core.js');
+test('normalizarNomeGuerra', () => {
+  assert.equal(c.normalizarNomeGuerra('  maj.  silva '), 'SILVA');
+  assert.equal(c.normalizarNomeGuerra('Ten Cel Araújo'), 'ARAÚJO');
+  assert.equal(c.normalizarNomeGuerra('Cap'), 'CAP');
+});
+test('normalizarWhatsApp', () => {
+  assert.equal(c.normalizarWhatsApp('(21) 99876-5432'), '5521998765432');
+  assert.equal(c.normalizarWhatsApp('+55 21 99876-5432'), '5521998765432');
+  assert.equal(c.normalizarWhatsApp('123'), null);
+});
+test('validarItem', () => {
+  const ok = { nomeGuerra:'SILVA', turma:1998, ano:2009, postos:['Cap'], funcoes:['INSTRUTOR'] };
+  const v = (i, exigeTurma = true) => c.validarItem(i, { exigeTurma }, 2026);
+  assert.deepEqual(v(ok).erros, []);
+  assert.deepEqual(v({ ...ok, turma:null }, false).erros, []);
+  assert.match(v({ ...ok, turma:null }).erros[0], /Aspirante/);
+  assert.match(v({ ...ok, ano:1989 }).erros[0], /ano/i);
+  assert.match(v({ ...ok, ano:2002 }).erros[0], /turma/i);
+  assert.deepEqual(v({ ...ok, postos:['Cap','Maj'] }).erros, []);
+  assert.match(v({ ...ok, postos:['Cap','TC'] }).erros[0], /posto/i);
+  assert.match(v({ ...ok, funcoes:['OUTRA'] }).erros[0], /descreva/i);
+  assert.equal(v({ ...ok, ano:2004 }).avisos.length, 1);
+  assert.equal(v({ ...ok, ano:2012, funcoes:['CMT'] }).avisos.length, 1);
+});
+test('validarItem: limites de ano e turma (R10)', () => {
+  const ok = { nomeGuerra:'SILVA', turma:1998, ano:2009, postos:['Cap'], funcoes:['INSTRUTOR'] };
+  const v = (i) => c.validarItem(i, { exigeTurma: true }, 2026);
+  assert.match(v({ ...ok, ano:2027 }).erros[0], /ano/i);
+  assert.match(v({ ...ok, turma:1959 }).erros[0], /turma/i);
+  assert.match(v({ ...ok, turma:2027, ano:2027 }).erros.join('|'), /turma/i);
+});
+test('validarProgressao', () => {
+  assert.deepEqual(c.validarProgressao([{ano:2008,postos:['Cap']},{ano:2009,postos:['Cap','Maj']},{ano:2010,postos:['Maj']}]), []);
+  assert.equal(c.validarProgressao([{ano:2010,postos:['Cap']},{ano:2009,postos:['Maj']}]).length, 1);
+});
+test('parecidos', () => {
+  assert.equal(c.parecidos('SOUZA','Sousa'), true);
+  assert.equal(c.parecidos('SILVA','SILVA NETO'), true);
+  assert.equal(c.parecidos('LUIZ','LUIS'), true);
+  assert.equal(c.parecidos('SILVA','COSTA'), false);
+});
+test('separarLista mantém nome composto', () => {
+  assert.deepEqual(c.separarLista('Cap Silva, Maj. Costa; TC Lima e Silva\nRocha\n'), [
+    { posto:'Cap', nomeGuerra:'SILVA' }, { posto:'Maj', nomeGuerra:'COSTA' },
+    { posto:'TC', nomeGuerra:'LIMA E SILVA' }, { posto:null, nomeGuerra:'ROCHA' }]);
+});
+test('rotulo e rotuloCurto (R2)', () => {
+  assert.equal(c.rotulo(['Cap'], 'LIMA', null), 'Cap LIMA');
+  assert.equal(c.rotulo(['Cap','Maj'], 'SILVA', 1998), 'Cap/Maj SILVA (T 1998)');
+  assert.equal(c.rotuloCurto(['TC'], 'COSTA'), 'TC COSTA');
+});
+test('postoSeguinte e constantes', () => {
+  assert.equal(c.postoSeguinte('Cap'), 'Maj');
+  assert.equal(c.postoSeguinte('Cel'), null);
+  assert.equal(c.CONFIG.ANO_INICIAL, 1990);
+});
