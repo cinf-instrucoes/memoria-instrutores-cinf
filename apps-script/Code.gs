@@ -5,26 +5,29 @@
 const CHAVE_CACHE_DADOS_ = 'dados';
 const SEGUNDOS_CACHE_DADOS_ = 300;
 const PASTA_BACKUP_ = 'Backups Memória C Inf';
+const PREFIXO_BACKUP_ = 'Backup Memória C Inf — ';
 const COPIAS_BACKUP_ = 30;
 const FUSO_ = 'America/Sao_Paulo';
 const ESPERA_LOCK_MS_ = 20000;
 
 // ---------- Acesso à planilha ----------
 
+// Web App e gatilhos: a planilha de PLANILHA_ID (se definida) ou a vinculada. O menu usa sempre
+// SpreadsheetApp.getActiveSpreadsheet(), que é onde o curador fez a seleção.
 function planilha_() {
   const id = PropertiesService.getScriptProperties().getProperty('PLANILHA_ID');
   return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
 }
 
-function aba_(nome) {
-  const a = planilha_().getSheetByName(nome);
+function aba_(nome, ss) {
+  const a = (ss || planilha_()).getSheetByName(nome);
   if (!a) throw new Error('Aba ' + nome + ' não encontrada');
   return a;
 }
 
-function lerAbas_() {
+function lerAbas_(ss) {
   const abas = {};
-  Object.keys(CABECALHOS).forEach((nome) => { abas[nome] = aba_(nome).getDataRange().getValues(); });
+  Object.keys(CABECALHOS).forEach((nome) => { abas[nome] = aba_(nome, ss).getDataRange().getValues(); });
   return abas;
 }
 
@@ -38,15 +41,17 @@ function cabecalho_(aba) {
 
 // Executa um plano de gravação ({aba, tipo, linha?, objeto}[]). Atualizações são imediatas; anexos são
 // agrupados por aba e gravados em bloco, na ordem em que as abas aparecem no plano (o Log vem por último).
-function executarPlano_(plano) {
+// Toda gravação passa por objetoParaLinha (neutraliza fórmulas) e por células em formato texto ('@').
+function executarPlano_(plano, ss) {
   const cabs = {};
   const anexos = {};
   const ordem = [];
-  const cab = (nome) => { if (!cabs[nome]) cabs[nome] = cabecalho_(aba_(nome)); return cabs[nome]; };
+  const aba = (nome) => aba_(nome, ss);
+  const cab = (nome) => { if (!cabs[nome]) cabs[nome] = cabecalho_(aba(nome)); return cabs[nome]; };
   plano.forEach((op) => {
     const c = cab(op.aba);
     if (op.tipo === 'atualizar') {
-      const faixa = aba_(op.aba).getRange(op.linha, 1, 1, c.length);
+      const faixa = aba(op.aba).getRange(op.linha, 1, 1, c.length);
       faixa.setNumberFormat('@').setValues([objetoParaLinha(c, op.objeto, faixa.getValues()[0])]);
     } else {
       if (!anexos[op.aba]) { anexos[op.aba] = []; ordem.push(op.aba); }
@@ -54,7 +59,7 @@ function executarPlano_(plano) {
     }
   });
   ordem.forEach((nome) => {
-    const a = aba_(nome);
+    const a = aba(nome);
     const linhas = anexos[nome];
     a.getRange(a.getLastRow() + 1, 1, linhas.length, cab(nome).length).setNumberFormat('@').setValues(linhas);
   });
@@ -77,10 +82,21 @@ function json_(obj) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
-// Log fora do lock (só quando o lock não foi obtido): appendRow é atômico.
+// Log fora do lock (só quando o lock não foi obtido): mesmo caminho de gravação neutralizado e em texto.
 function logarSemLock_(sub, res, agora, json) {
-  const a = aba_('Log');
-  a.appendRow(objetoParaLinha(cabecalho_(a), linhaDeLog(sub, res, agora, json), null));
+  executarPlano_([{ aba: 'Log', tipo: 'anexar', objeto: linhaDeLog(sub, res, agora, json) }]);
+}
+
+// Lock para o menu; se a planilha estiver ocupada, avisa e devolve null.
+function travarMenu_() {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(ESPERA_LOCK_MS_);
+    return lock;
+  } catch (err) {
+    SpreadsheetApp.getUi().alert('A planilha está ocupada gravando outro envio. Tente de novo em alguns segundos.');
+    return null;
+  }
 }
 
 // ---------- Web App ----------
@@ -108,7 +124,7 @@ function doPost(e) {
   const conteudo = e && e.postData ? e.postData.contents : '';
   const agora = new Date().toISOString();
   const pedido = interpretarPost(conteudo);
-  const sub = pedido.ok ? pedido.sub : {};
+  const sub = pedido.ok ? pedido.sub : pedido.resumo || {};
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(ESPERA_LOCK_MS_);
@@ -164,8 +180,7 @@ function emailCurador_() {
 
 // Linhas selecionadas (em ordem de seleção, sem o cabeçalho) na aba `nome`; null se a aba ativa for outra.
 function linhasSelecionadas_(nome) {
-  const ss = planilha_();
-  const a = ss.getActiveSheet();
+  const a = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
   if (a.getName() !== nome) {
     SpreadsheetApp.getUi().alert('Selecione as linhas na aba ' + nome + '.');
     return null;
@@ -183,11 +198,12 @@ function linhasSelecionadas_(nome) {
 function alterarLinhas_(nomeAba, acao, rotulo) {
   const linhas = linhasSelecionadas_(nomeAba);
   if (!linhas) return;
-  const lock = LockService.getScriptLock();
-  lock.waitLock(ESPERA_LOCK_MS_);
+  const lock = travarMenu_();
+  if (!lock) return;
   try {
     const campos = alteracaoCuradoria(acao, emailCurador_(), new Date().toISOString());
-    executarPlano_(linhas.map((linha) => ({ aba: nomeAba, tipo: 'atualizar', linha, objeto: campos })));
+    executarPlano_(linhas.map((linha) => ({ aba: nomeAba, tipo: 'atualizar', linha, objeto: campos })),
+      SpreadsheetApp.getActiveSpreadsheet());
     invalidarCache_();
   } finally {
     lock.releaseLock();
@@ -204,7 +220,8 @@ function curadoriaMesclar() {
   const linhas = linhasSelecionadas_('Militares');
   if (!linhas) return;
   if (linhas.length !== 2) { ui.alert('Selecione exatamente 2 linhas de militares (a primeira é mantida).'); return; }
-  const a = aba_('Militares');
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const a = aba_('Militares', ss);
   const objs = linhasParaObjetos([cabecalho_(a)].concat(linhas.map((l) => a.getRange(l, 1, 1, a.getLastColumn()).getValues()[0])));
   const manter = objs[0];
   const remover = objs[1];
@@ -212,19 +229,19 @@ function curadoriaMesclar() {
     'Manter ' + manter.nomeGuerra + ' (' + manter.chave + ') e mover para ele as passagens de ' +
     remover.nomeGuerra + ' (' + remover.chave + ')?', ui.ButtonSet.YES_NO);
   if (ok !== ui.Button.YES) return;
-  const lock = LockService.getScriptLock();
-  lock.waitLock(ESPERA_LOCK_MS_);
+  const lock = travarMenu_();
+  if (!lock) return;
   let n;
   try {
-    const plano = planoMescla(lerAbas_(), manter.chave, remover.chave, novoCtx_(new Date().toISOString()));
-    executarPlano_(plano);
+    const plano = planoMescla(lerAbas_(ss), manter.chave, remover.chave, novoCtx_(new Date().toISOString()));
+    executarPlano_(plano, ss);
     invalidarCache_();
     n = plano.length;
   } finally {
     lock.releaseLock();
   }
-  ui.alert('Mescla feita: ' + n + ' passagem(ns) atualizada(s). A linha de ' + remover.chave +
-    ' continua na aba Militares, sem passagens (não aparece no site).');
+  ui.alert('Mescla feita: ' + n + ' linha(s) atualizada(s), incluindo as referências a ' + remover.chave +
+    '. A linha de ' + remover.chave + ' continua na aba Militares, sem passagens (não aparece no site).');
 }
 
 // ---------- Implantação e backup ----------
@@ -232,7 +249,7 @@ function curadoriaMesclar() {
 // Cria as abas que faltam com os cabeçalhos exatos, congela a linha 1 e formata as colunas como texto.
 // Não apaga nada; só avisa se uma aba existente não tiver alguma coluna.
 function prepararPlanilha() {
-  const ss = planilha_();
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
   const faltando = [];
   Object.keys(CABECALHOS).forEach((nome) => {
     const a = ss.getSheetByName(nome) || ss.insertSheet(nome);
@@ -246,10 +263,20 @@ function prepararPlanilha() {
   SpreadsheetApp.getUi().alert(faltando.length ? 'Colunas faltando: ' + faltando.join(', ') : 'Planilha pronta.');
 }
 
+// Só o dono da planilha (cinf.instrucoes@gmail.com) instala o gatilho: ele roda com a conta de quem instala.
 function instalarGatilhoBackup() {
+  const ui = SpreadsheetApp.getUi();
+  const dono = SpreadsheetApp.getActiveSpreadsheet().getOwner();
+  const emailDono = dono ? String(dono.getEmail() || '').toLowerCase() : '';
+  const efetivo = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
+  if (!emailDono || efetivo !== emailDono) {
+    ui.alert('Só o dono da planilha pode instalar o backup diário. Entre com a conta ' +
+      (emailDono || 'cinf.instrucoes@gmail.com') + ' e tente de novo.');
+    return;
+  }
   const existe = ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === 'criarBackupDiario');
   if (!existe) ScriptApp.newTrigger('criarBackupDiario').timeBased().everyDays(1).atHour(3).inTimezone(FUSO_).create();
-  SpreadsheetApp.getUi().alert(existe ? 'O backup diário já estava instalado.' : 'Backup diário instalado (por volta das 3h).');
+  ui.alert(existe ? 'O backup diário já estava instalado.' : 'Backup diário instalado (por volta das 3h).');
 }
 
 function pastaBackup_() {
@@ -258,15 +285,16 @@ function pastaBackup_() {
 }
 
 // Copia a planilha para a pasta de backups e manda para a lixeira as cópias além das 30 mais recentes.
+// Só arquivos cujo nome começa com PREFIXO_BACKUP_ são considerados; nada é apagado em definitivo.
 function criarBackupDiario() {
   const ss = planilha_();
   const pasta = pastaBackup_();
-  DriveApp.getFileById(ss.getId()).makeCopy(ss.getName() + ' — backup ' + Utilities.formatDate(new Date(), FUSO_, 'yyyy-MM-dd HH:mm'), pasta);
+  DriveApp.getFileById(ss.getId()).makeCopy(PREFIXO_BACKUP_ + Utilities.formatDate(new Date(), FUSO_, 'yyyy-MM-dd HH:mm'), pasta);
   const arquivos = [];
   const it = pasta.getFiles();
   while (it.hasNext()) {
     const f = it.next();
-    arquivos.push({ id: f.getId(), criado: f.getDateCreated() });
+    arquivos.push({ id: f.getId(), nome: f.getName(), criado: f.getDateCreated() });
   }
-  backupsParaApagar(arquivos, COPIAS_BACKUP_).forEach((id) => DriveApp.getFileById(id).setTrashed(true));
+  backupsParaApagar(arquivos, COPIAS_BACKUP_, PREFIXO_BACKUP_).forEach((id) => DriveApp.getFileById(id).setTrashed(true));
 }

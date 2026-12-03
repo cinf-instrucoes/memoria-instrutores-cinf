@@ -34,9 +34,10 @@ Pré-requisitos: Node ≥ 18 e acesso à conta `cinf.instrucoes@gmail.com`.
    Para atualizar o código no futuro, basta `npm run deploy:gas` e uma nova versão da implantação.
 4. **Web App.** No editor do Apps Script: *Implantar → Nova implantação → App da Web*, executar como **Eu**,
    acesso **Qualquer pessoa**. Guarde a URL `/exec` (vai em `web/config.js`).
-5. **Backup.** Na planilha, **Curadoria → Instalar backup diário** (ou crie à mão um gatilho diário de
-   `criarBackupDiario`). As cópias ficam na pasta "Backups Memória C Inf"; ficam as 30 mais recentes e as mais
-   antigas vão para a lixeira do Drive.
+5. **Backup.** **Logado como `cinf.instrucoes@gmail.com`** (o dono da planilha; para outra conta o menu recusa),
+   use na planilha **Curadoria → Instalar backup diário** (ou crie à mão um gatilho diário de `criarBackupDiario`).
+   As cópias, com nome iniciado por "Backup Memória C Inf — ", ficam na pasta "Backups Memória C Inf"; ficam as 30
+   mais recentes e as mais antigas vão para a lixeira do Drive. Outros arquivos da pasta nunca são tocados.
 6. **Verificar.** `curl -sL "$URL?acao=dados"` deve trazer `"ok":true`. Um POST de teste
    (`Content-Type: text/plain;charset=utf-8`) com um autocadastro deve devolver `informanteChave`; repetir o mesmo
    `idEnvio` não cria linhas novas. Apague as linhas de teste depois.
@@ -45,7 +46,8 @@ Contrato HTTP:
 - `GET ?acao=dados` → `{ok, publico, turmas:[{ano, nome}], anoAtual}` (cache de 5 min, limpo a cada gravação).
 - `GET ?acao=confirmacao&token=T` → `{ok, militar:{chave, nomeGuerra, turma}, passagens}` ou
   `{ok:false, erro:'Link de confirmação inválido'}`.
-- `POST` (corpo JSON da submissão) → `{ok, erros, avisos, itens, informanteChave, avisar}`. Nada além disso sai:
+- `POST` (corpo JSON da submissão, até 100 KB, até 50 itens, textos até 200 caracteres — 500 para `nomeCompleto`
+  e `texto`) → `{ok, erros, avisos, itens, informanteChave, avisar}`. Nada além disso sai:
   WhatsApp, tokens de terceiros, notas e alertas ficam só na planilha. Toda submissão, aceita ou recusada, vai para
   a aba `Log`; um envio recusado pode ser reenviado com o mesmo `idEnvio`.
 
@@ -57,14 +59,17 @@ Os curadores (2–3, ao menos um da reserva) trabalham direto na planilha, pelo 
 - **Rejeitar linhas selecionadas** (aba `Passagens`): status `REJEITADO`; some do site, mas a linha fica.
 - **Mesclar 2 militares selecionados** (aba `Militares`): selecione as duas linhas; a **primeira** selecionada é
   mantida e recebe as passagens da segunda. Anos repetidos com os mesmos dados viram uma só passagem (a outra fica
-  `REJEITADO`, "Duplicata mesclada"); com dados diferentes, as duas ficam `DIVERGENTE`. A linha do militar removido
-  continua na aba, sem passagens.
+  `REJEITADO`, "Duplicata mesclada"); com dados diferentes, as duas ficam `DIVERGENTE`. As referências ao militar
+  removido em `informado_por`, `corroborado_por` e `Informantes.chave` passam para o mantido. A linha do militar
+  removido continua na aba, sem passagens.
 - **Marcar alerta como resolvido** (aba `Alertas`): preenche `resolvido` com seu e-mail e a data.
 
 Rotina sugerida (semanal): ver a aba `Alertas` (WhatsApp ou aparelho com várias identidades, possível duplicata,
 autoconfirmação suspeita, chave usada por outro WhatsApp), depois filtrar `Passagens` por `DIVERGENTE` e
 `PENDENTE` antigas. Em caso de dúvida, falar com o próprio militar pelo WhatsApp registrado em `Informantes`.
-Nunca copie WhatsApp, token ou nota para fora da planilha. Edições manuais são possíveis, mas mantenha `postos` e
+Nunca copie WhatsApp, token ou nota para fora da planilha. O site guarda os dados em cache por até 5 minutos:
+edições manuais na planilha podem levar até 5 minutos para aparecer (as ações do menu e os envios limpam o cache na
+hora). Se o menu avisar que a planilha está ocupada, espere alguns segundos e repita. Edições manuais são possíveis, mas mantenha `postos` e
 `funcoes` separados por `/` e `corroborado_por` por `;`.
 
 ## Passagem de curadoria

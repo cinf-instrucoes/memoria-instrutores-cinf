@@ -21,6 +21,27 @@ const SEPARADOR_GRAVACAO = { postos: '/', funcoes: '/', corroboradoPor: ';' };
 
 // Uma célula do Google Sheets aceita até 50.000 caracteres.
 const LIMITE_CELULA = 50000;
+// json de envio recusado no Log: só o começo do corpo (o endpoint é anônimo).
+const LIMITE_LOG_RECUSADO = 2000;
+
+// Limites do endpoint anônimo, verificados antes de pegar o lock.
+const LIMITES_ENVIO = { bytes: 100000, itens: 50, lista: 200, texto: 200, textoLivre: 500 };
+const CAMPOS_TEXTO_LIVRE = ['nomeCompleto', 'texto'];
+
+// Injeção de fórmula: texto vindo de fora que começa com = + - @ tab ou CR seria interpretado pelo Sheets.
+// Ao gravar, prefixamos um apóstrofo (marca de "texto" do Sheets) e a célula ainda recebe o formato texto ('@').
+// Também prefixamos texto que já começa com apóstrofo, para a volta ser sem perda. Na leitura, um apóstrofo
+// inicial seguido de um desses caracteres é removido. Se o Sheets consumir o apóstrofo ao gravar, a leitura
+// continua correta (o valor vem sem ele e não é alterado).
+const INICIO_PERIGOSO = /^['=+\-@\t\r]/;
+
+function neutralizarCelula(v) {
+  return typeof v === 'string' && INICIO_PERIGOSO.test(v) ? "'" + v : v;
+}
+
+function desneutralizarTexto(t) {
+  return t.charAt(0) === "'" && INICIO_PERIGOSO.test(t.slice(1)) ? t.slice(1) : t;
+}
 
 function nomeDoCabecalho(h) {
   return String(h == null ? '' : h).trim().toLowerCase();
@@ -46,7 +67,7 @@ function linhasParaObjetos(valores) {
     const linha = v[i];
     if (!linha.some((c) => textoDaCelula(c).trim() !== '')) continue;
     const o = { _linha: i + 1 };
-    campos.forEach((campo, j) => { if (campo) o[campo] = textoDaCelula(linha[j]).trim(); });
+    campos.forEach((campo, j) => { if (campo) o[campo] = desneutralizarTexto(textoDaCelula(linha[j]).trim()); });
     objs.push(o);
   }
   return objs;
@@ -86,19 +107,47 @@ function objetoParaLinha(cabecalho, obj, atual) {
     const v = obj[campo];
     if (v === undefined) return atual && atual[i] !== undefined ? atual[i] : '';
     if (v === null) return '';
-    if (Array.isArray(v)) return v.join(SEPARADOR_GRAVACAO[campo] || '/');
-    return v;
+    if (Array.isArray(v)) return neutralizarCelula(v.join(SEPARADOR_GRAVACAO[campo] || '/'));
+    return neutralizarCelula(v);
   });
 }
 
+// Primeiro problema de tamanho encontrado (texto em pt-BR) ou null.
+function excessoNoEnvio(v, campo) {
+  if (typeof v === 'string') {
+    const max = CAMPOS_TEXTO_LIVRE.indexOf(campo) >= 0 ? LIMITES_ENVIO.textoLivre : LIMITES_ENVIO.texto;
+    return v.length > max ? 'O campo ' + campo + ' é longo demais (máximo ' + max + ' caracteres).' : null;
+  }
+  if (Array.isArray(v)) {
+    if (campo === 'itens' && v.length > LIMITES_ENVIO.itens) return 'Envie no máximo ' + LIMITES_ENVIO.itens + ' itens por vez.';
+    if (v.length > LIMITES_ENVIO.lista) return 'A lista ' + campo + ' é longa demais (máximo ' + LIMITES_ENVIO.lista + ').';
+    for (let i = 0; i < v.length; i++) { const e = excessoNoEnvio(v[i], campo); if (e) return e; }
+    return null;
+  }
+  if (v && typeof v === 'object') {
+    const ks = Object.keys(v);
+    for (let i = 0; i < ks.length; i++) { const e = excessoNoEnvio(v[ks[i]], ks[i]); if (e) return e; }
+  }
+  return null;
+}
+
+function resumoDoEnvio(bruto) {
+  const curto = (x) => (typeof x === 'string' ? x.slice(0, LIMITES_ENVIO.texto) : '');
+  return { idEnvio: curto(bruto.idEnvio), tipo: curto(bruto.tipo) };
+}
+
 function interpretarPost(conteudo) {
+  const texto = String(conteudo == null ? '' : conteudo);
+  if (texto.length > LIMITES_ENVIO.bytes) return { ok: false, erros: ['Envio grande demais.'] };
   let bruto;
   try {
-    bruto = JSON.parse(String(conteudo == null ? '' : conteudo));
+    bruto = JSON.parse(texto);
   } catch (err) {
     return { ok: false, erros: ['Envio inválido'] };
   }
   if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto)) return { ok: false, erros: ['Envio inválido'] };
+  const excesso = excessoNoEnvio(bruto, '');
+  if (excesso) return { ok: false, erros: [excesso], resumo: resumoDoEnvio(bruto) };
   return { ok: true, sub: normalizarSubmissao(bruto) };
 }
 
@@ -172,7 +221,7 @@ function linhaDeLog(sub, res, agora, json) {
     idEnvio: s.idEnvio || '',
     tipo: s.tipo || '',
     resultado: res.ok ? 'OK' : 'RECUSADO: ' + (res.erros || []).join('; '),
-    json: String(json == null ? '' : json).slice(0, LIMITE_CELULA)
+    json: String(json == null ? '' : json).slice(0, res.ok ? LIMITE_CELULA : LIMITE_LOG_RECUSADO)
   };
 }
 
@@ -220,26 +269,48 @@ function alteracaoCuradoria(acao, email, agora) {
   throw new Error('Ação de curadoria desconhecida: ' + acao);
 }
 
+// Mescla + troca das referências à chave removida: informado_por, corroborado_por (sem duplicata e sem
+// o militar corroborando a própria passagem) e Informantes.chave. O status não é rebaixado.
 function planoMescla(abas, manter, remover, ctx) {
   if (!manter || !remover || manter === remover) throw new Error('Selecione 2 militares diferentes');
   const estado = estadoDasAbas(abas);
   [manter, remover].forEach((k) => {
     if (!estado.militares.some((m) => m.chave === k)) throw new Error('Militar ' + k + ' não encontrado');
   });
-  return mesclarMilitares(estado, manter, remover, ctx).passagensAlteradas.map((p) => {
+  const alteradas = new Map();
+  mesclarMilitares(estado, manter, remover, ctx).passagensAlteradas.forEach((p) => alteradas.set(p.id, p));
+  estado.passagens.forEach((orig) => {
+    const atual = alteradas.get(orig.id) || orig;
+    const informadoPor = atual.informadoPor === remover ? manter : atual.informadoPor;
+    const corroboradoPor = [];
+    atual.corroboradoPor.forEach((id) => {
+      const k = id === remover ? manter : id;
+      if (k === atual.chave || k === informadoPor || corroboradoPor.indexOf(k) >= 0) return;
+      corroboradoPor.push(k);
+    });
+    if (informadoPor === atual.informadoPor && corroboradoPor.join(';') === atual.corroboradoPor.join(';')) return;
+    alteradas.set(orig.id, Object.assign({}, atual, { informadoPor, corroboradoPor, atualizadoEm: ctx.agora }));
+  });
+  const ops = Array.from(alteradas.values()).map((p) => {
     const linha = linhaPorCampo(abas.Passagens, 'id', p.id);
     if (!linha) throw new Error('Passagem ' + p.id + ' não encontrada na planilha');
     return { aba: 'Passagens', tipo: 'atualizar', linha, objeto: p };
   });
+  linhasParaObjetos(abas.Informantes).filter((r) => r.chave === remover).forEach((r) => {
+    ops.push({ aba: 'Informantes', tipo: 'atualizar', linha: r._linha, objeto: { chave: manter } });
+  });
+  return ops;
 }
 
-// arquivos = [{id, criado: Date}]; devolve os ids a mandar para a lixeira, mantendo os `manter` mais recentes.
-function backupsParaApagar(arquivos, manter) {
-  return arquivos.slice().sort((a, b) => b.criado - a.criado).slice(manter).map((a) => a.id);
+// arquivos = [{id, nome, criado: Date}]; devolve os ids a mandar para a lixeira, mantendo os `manter` mais
+// recentes. Com `prefixo`, só considera arquivos cujo nome começa com ele (nunca toca outros arquivos da pasta).
+function backupsParaApagar(arquivos, manter, prefixo) {
+  return arquivos.filter((a) => !prefixo || String(a.nome || '').indexOf(prefixo) === 0)
+    .sort((a, b) => b.criado - a.criado).slice(manter).map((a) => a.id);
 }
 
 if (typeof module !== 'undefined') module.exports = {
-  CABECALHOS, LIMITE_CELULA, linhasParaObjetos, estadoDasAbas, objetoParaLinha, interpretarPost, respostaPublica,
+  CABECALHOS, LIMITE_CELULA, LIMITE_LOG_RECUSADO, LIMITES_ENVIO, linhasParaObjetos, estadoDasAbas, objetoParaLinha, interpretarPost, respostaPublica,
   respostaDados, respostaConfirmacao, criarCtx, processarSubmissao, linhaDeLog, planoDeGravacao, alteracaoCuradoria,
   planoMescla, backupsParaApagar
 };
