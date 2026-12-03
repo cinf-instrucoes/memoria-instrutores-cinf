@@ -1,2 +1,5 @@
 node_modules/
 .clasp.json
+# Gerados por `npm run build:gas` a partir de src/ (Code.gs é versionado)
+apps-script/*.gs
+!apps-script/Code.gs

@@ -1,1 +1,9 @@
-{"name":"memoria-instrutores-cinf","private":true,"scripts":{"test":"node --test \"src/**/*.test.js\""}}
+{
+  "name": "memoria-instrutores-cinf",
+  "private": true,
+  "scripts": {
+    "test": "node --test \"src/**/*.test.js\"",
+    "build:gas": "node scripts/build-gas.mjs",
+    "deploy:gas": "npm run build:gas && clasp push"
+  }
+}

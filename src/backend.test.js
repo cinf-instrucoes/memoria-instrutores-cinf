@@ -1,0 +1,274 @@
+const test = require('node:test'); const assert = require('node:assert/strict'); const b = require('./backend.js');
+
+const CAB = b.CABECALHOS;
+const AGORA = '2026-12-03T12:00:00.000Z';
+// Monta valores de aba (como getDataRange().getValues()) a partir de objetos com campos em snake_case.
+function aba(nome, linhas, ordem) {
+  const cab = ordem || CAB[nome];
+  return [cab.slice()].concat(linhas.map((l) => cab.map((c) => (l[c] === undefined ? '' : l[c]))));
+}
+function abasBase(extra = {}) {
+  return Object.assign({
+    Militares: aba('Militares', [
+      { chave: 'm_lima', nome_guerra: 'LIMA', turma: '', token: 'tok-lima', criado_em: '2026-01-01', criado_por: 'm_rocha' },
+      { chave: 'm_rocha', nome_guerra: 'ROCHA', turma: 1995, token: 'tok-rocha' }
+    ]),
+    Passagens: aba('Passagens', [
+      { id: 'p1', chave: 'm_lima', ano: '2009', postos: 'Cap/Maj', funcoes: 'INSTRUTOR', status: 'PENDENTE',
+        informado_por: 'm_rocha', corroborado_por: 'm_a; m_b' },
+      { id: 'p2', chave: 'm_rocha', ano: 2010, postos: 'Cap', funcoes: 'INSTRUTOR', status: 'CONFIRMADO',
+        confirmado_por: 'AUTODECLARADO', nota: 'segredo' }
+    ]),
+    Informantes: aba('Informantes', [
+      { whatsapp: 5521998765432, chave: 'm_rocha', nome_guerra: 'ROCHA', turma: '1995', modo: 'PROPRIO',
+        primeira_vez: '2026-01-01', ultima_vez: '2026-01-01' }
+    ]),
+    Log: aba('Log', [
+      { em: '2026-01-01', id_envio: 'aceito-1', tipo: 'REGISTRAR', resultado: 'OK' },
+      { em: '2026-01-01', id_envio: 'recusado-1', tipo: 'REGISTRAR', resultado: 'RECUSADO: Informe um WhatsApp válido' }
+    ]),
+    Alertas: aba('Alertas', []),
+    Turmas: aba('Turmas', [{ ano: '1998', nome: 'Turma X' }, { ano: 1995, nome: 'Turma Y' }, { ano: '', nome: '' }])
+  }, extra);
+}
+
+test('cabeçalhos exatos do modelo de dados', () => {
+  assert.deepEqual(CAB.Militares, ['chave', 'nome_guerra', 'turma', 'nome_completo', 'token', 'criado_em', 'criado_por']);
+  assert.deepEqual(CAB.Passagens, ['id', 'chave', 'ano', 'postos', 'funcoes', 'funcao_outra', 'status', 'informado_por',
+    'corroborado_por', 'confirmado_por', 'nota', 'criado_em', 'atualizado_em']);
+  assert.deepEqual(CAB.Informantes, ['whatsapp', 'chave', 'nome_guerra', 'turma', 'modo', 'primeira_vez', 'ultima_vez']);
+  assert.deepEqual(CAB.Alertas, ['em', 'tipo', 'detalhe', 'resolvido']);
+  assert.deepEqual(CAB.Log, ['em', 'id_envio', 'tipo', 'resultado', 'json']);
+  assert.deepEqual(CAB.Turmas, ['ano', 'nome']);
+});
+
+test('linhasParaObjetos localiza colunas pelo cabeçalho, ignora linhas vazias e guarda o número da linha', () => {
+  const v = [['nome_guerra', 'Chave ', 'extra'], ['SILVA', 'm_1', 'x'], ['', '', ''], ['COSTA', 'm_2', new Date('2026-01-02T03:04:05Z')]];
+  const objs = b.linhasParaObjetos(v);
+  assert.equal(objs.length, 2);
+  assert.equal(objs[0].chave, 'm_1');
+  assert.equal(objs[0].nomeGuerra, 'SILVA');
+  assert.equal(objs[0]._linha, 2);
+  assert.equal(objs[1]._linha, 4);
+  assert.equal(objs[1].extra, '2026-01-02T03:04:05.000Z');
+});
+
+test('estadoDasAbas normaliza valores crus da planilha', () => {
+  const e = b.estadoDasAbas(abasBase());
+  const lima = e.militares.find((m) => m.chave === 'm_lima');
+  assert.equal(lima.turma, null);
+  assert.equal(e.militares.find((m) => m.chave === 'm_rocha').turma, 1995);
+  const p1 = e.passagens.find((p) => p.id === 'p1');
+  assert.equal(p1.ano, 2009);
+  assert.deepEqual(p1.postos, ['Cap', 'Maj']);
+  assert.deepEqual(p1.corroboradoPor, ['m_a', 'm_b']);
+  assert.equal(e.informantes[0].whatsapp, '5521998765432');
+  assert.equal(e.informantes[0].turma, 1995);
+});
+
+test('idsEnvio vêm só de envios aceitos no Log', () => {
+  const e = b.estadoDasAbas(abasBase());
+  assert.deepEqual(e.idsEnvio, ['aceito-1']);
+});
+
+test('ordem das colunas não importa', () => {
+  const ordem = CAB.Passagens.slice().reverse();
+  const abas = abasBase({ Passagens: aba('Passagens', [{ id: 'p9', chave: 'm_lima', ano: 2011, postos: 'Maj', funcoes: 'CMT', status: 'PENDENTE' }], ordem) });
+  const p = b.estadoDasAbas(abas).passagens[0];
+  assert.equal(p.id, 'p9');
+  assert.equal(p.ano, 2011);
+  assert.deepEqual(p.funcoes, ['CMT']);
+});
+
+test('objetoParaLinha une listas com / e ; e preserva colunas desconhecidas', () => {
+  const cab = CAB.Passagens.concat(['obs_curador']);
+  const atual = cab.map(() => 'velho');
+  const linha = b.objetoParaLinha(cab, { id: 'p1', chave: 'm', ano: 2009, postos: ['Cap', 'Maj'], funcoes: ['INSTRUTOR', 'OUTRA'],
+    funcaoOutra: 'Chefe', status: 'PENDENTE', informadoPor: 'm9', corroboradoPor: ['a', 'b'], confirmadoPor: '', nota: null,
+    criadoEm: AGORA, atualizadoEm: AGORA }, atual);
+  const col = (n) => linha[cab.indexOf(n)];
+  assert.equal(col('postos'), 'Cap/Maj');
+  assert.equal(col('funcoes'), 'INSTRUTOR/OUTRA');
+  assert.equal(col('corroborado_por'), 'a;b');
+  assert.equal(col('nota'), '');
+  assert.equal(col('ano'), 2009);
+  assert.equal(col('obs_curador'), 'velho');
+});
+
+test('interpretarPost: JSON inválido é recusado; válido é normalizado', () => {
+  assert.equal(b.interpretarPost('{x').ok, false);
+  assert.equal(b.interpretarPost('').ok, false);
+  assert.equal(b.interpretarPost('[]').ok, false);
+  const r = b.interpretarPost(JSON.stringify({ tipo: 'REGISTRAR', idEnvio: 'e1', informante: { turma: '1998' },
+    itens: [{ turma: '', ano: '2009', postos: 'Cap/Maj', funcoes: 'INSTRUTOR' }] }));
+  assert.equal(r.ok, true);
+  assert.equal(r.sub.informante.turma, 1998);
+  assert.equal(r.sub.itens[0].turma, null);
+  assert.equal(r.sub.itens[0].ano, 2009);
+  assert.deepEqual(r.sub.itens[0].postos, ['Cap', 'Maj']);
+});
+
+test('respostaPublica só devolve a whitelist', () => {
+  const res = { ok: true, erros: [], avisos: ['a'], itens: [{ indice: 0, ok: true, erros: [], avisos: [] }], informanteChave: 'm1',
+    avisar: [{ rotulo: 'Cap LIMA', token: 't1' }], militaresNovos: [{ token: 'x' }], passagensNovas: [{}], passagensAlteradas: [],
+    informantesAtualizados: [{ whatsapp: '55' }], alertas: [{ tipo: 'X' }] };
+  const r = b.respostaPublica(res);
+  assert.deepEqual(Object.keys(r).sort(), ['avisar', 'avisos', 'erros', 'informanteChave', 'itens', 'ok']);
+  assert.deepEqual(r.avisar, [{ rotulo: 'Cap LIMA', token: 't1' }]);
+  assert.doesNotMatch(JSON.stringify(r), /whatsapp|militaresNovos|alertas/);
+});
+
+test('respostaDados: público, turmas ordenadas e anoAtual; sem dados privados', () => {
+  const abas = abasBase();
+  const d = b.respostaDados(b.estadoDasAbas(abas), abas.Turmas, 2026);
+  assert.equal(d.ok, true);
+  assert.equal(d.anoAtual, 2026);
+  assert.deepEqual(d.turmas, [{ ano: 1995, nome: 'Turma Y' }, { ano: 1998, nome: 'Turma X' }]);
+  assert.equal(d.publico.passagens.length, 2);
+  assert.doesNotMatch(JSON.stringify(d), /tok-|segredo|5521|informadoPor/);
+});
+
+test('respostaConfirmacao: militar mínimo e passagens sem nota/informadoPor; token inválido', () => {
+  const e = b.estadoDasAbas(abasBase());
+  const c = b.respostaConfirmacao(e, 'tok-rocha');
+  assert.equal(c.ok, true);
+  assert.deepEqual(c.militar, { chave: 'm_rocha', nomeGuerra: 'ROCHA', turma: 1995 });
+  assert.equal(c.passagens.length, 1);
+  assert.equal(c.passagens[0].id, 'p2');
+  assert.doesNotMatch(JSON.stringify(c), /segredo|tok-|informadoPor|nota/);
+  assert.deepEqual(b.respostaConfirmacao(e, 'nao-existe'), { ok: false, erro: 'Link de confirmação inválido' });
+  assert.deepEqual(b.respostaConfirmacao(e, ''), { ok: false, erro: 'Link de confirmação inválido' });
+});
+
+test('criarCtx gera chave m_ + 10 caracteres, ids e tokens únicos', () => {
+  let n = 0;
+  const uuid = () => { n++; return ('0000000' + n).slice(-8) + '-aaaa-bbbb-cccc-dddddddddddd'; };
+  const ctx = b.criarCtx(AGORA, 2026, uuid);
+  assert.equal(ctx.agora, AGORA);
+  assert.equal(ctx.anoAtual, 2026);
+  const k = ctx.gerarChave();
+  assert.match(k, /^m_[0-9a-z]{10}$/);
+  assert.notEqual(ctx.gerarChave(), k);
+  assert.notEqual(ctx.gerarId(), ctx.gerarId());
+  assert.ok(ctx.gerarToken().length >= 32);
+});
+
+function processar(abas, sub, agora = AGORA) {
+  const estado = b.estadoDasAbas(abas);
+  let n = 0;
+  const ctx = b.criarCtx(agora, 2026, () => { n++; return 'abcdef' + ('0000' + n).slice(-4) + '-1111-2222-3333-444444444444'; });
+  const res = b.processarSubmissao(estado, sub, ctx);
+  return { estado, res, plano: b.planoDeGravacao(abas, res, sub, agora, JSON.stringify(sub)) };
+}
+const AUTO = { tipo: 'REGISTRAR', idEnvio: 'teste-1',
+  informante: { modo: 'PROPRIO', nomeGuerra: 'Silva', turma: 1998, whatsapp: '21999990000', chave: null, identidadesNoAparelho: [] },
+  itens: [{ nomeGuerra: 'Silva', turma: 1998, ano: 2010, postos: ['Cap'], funcoes: ['INSTRUTOR'] }] };
+
+test('planoDeGravacao: autocadastro anexa militar, passagem, informante e log OK', () => {
+  const { res, plano } = processar(abasBase(), AUTO);
+  assert.equal(res.ok, true);
+  const anexos = (aba) => plano.filter((o) => o.aba === aba && o.tipo === 'anexar');
+  assert.equal(anexos('Militares').length, 1);
+  const pas = anexos('Passagens')[0].objeto;
+  assert.equal(pas.status, 'CONFIRMADO');
+  assert.equal(pas.confirmadoPor, 'AUTODECLARADO');
+  const infor = anexos('Informantes')[0].objeto;
+  assert.equal(infor.whatsapp, '5521999990000');
+  assert.equal(infor.primeiraVez, AGORA);
+  assert.equal(infor.ultimaVez, AGORA);
+  const log = anexos('Log')[0].objeto;
+  assert.equal(log.idEnvio, 'teste-1');
+  assert.equal(log.tipo, 'REGISTRAR');
+  assert.equal(log.resultado, 'OK');
+  assert.equal(plano[plano.length - 1].aba, 'Log');
+});
+
+test('planoDeGravacao: passagem alterada atualiza a linha certa; informante existente só muda ultima_vez', () => {
+  const sub = { tipo: 'CONTESTAR', idEnvio: 'c1', passagemId: 'p1', motivo: 'ANO', texto: 'Foi 2010',
+    informante: { modo: 'PROPRIO', nomeGuerra: 'ROCHA', turma: 1995, whatsapp: '21998765432', chave: 'm_rocha', identidadesNoAparelho: [] } };
+  const { plano } = processar(abasBase(), sub);
+  const upd = plano.find((o) => o.aba === 'Passagens');
+  assert.equal(upd.tipo, 'atualizar');
+  assert.equal(upd.linha, 2);
+  assert.equal(upd.objeto.status, 'DIVERGENTE');
+  const infor = plano.filter((o) => o.aba === 'Informantes');
+  assert.equal(infor.length, 1);
+  assert.equal(infor[0].tipo, 'atualizar');
+  assert.equal(infor[0].linha, 2);
+  assert.equal(infor[0].objeto.primeiraVez, '2026-01-01');
+  assert.equal(infor[0].objeto.ultimaVez, AGORA);
+});
+
+test('planoDeGravacao: alertas vão para Alertas; envio recusado só gera Log RECUSADO', () => {
+  const sub = Object.assign({}, AUTO, { idEnvio: 'x1', informante: Object.assign({}, AUTO.informante, { identidadesNoAparelho: ['m_outro'] }) });
+  const { plano } = processar(abasBase(), sub);
+  const al = plano.filter((o) => o.aba === 'Alertas');
+  assert.equal(al.length, 1);
+  assert.equal(al[0].objeto.tipo, 'APARELHO_MULTIPLAS_IDENTIDADES');
+  assert.equal(al[0].objeto.resolvido, '');
+  assert.equal(al[0].objeto.em, AGORA);
+
+  const ruim = Object.assign({}, AUTO, { idEnvio: 'r1', informante: Object.assign({}, AUTO.informante, { whatsapp: '123' }) });
+  const r = processar(abasBase(), ruim);
+  assert.equal(r.res.ok, false);
+  assert.equal(r.plano.length, 1);
+  assert.equal(r.plano[0].aba, 'Log');
+  assert.match(r.plano[0].objeto.resultado, /^RECUSADO: Informe um WhatsApp válido/);
+});
+
+test('retry com idEnvio recusado antes é processado; aceito antes é ignorado', () => {
+  const reenvio = Object.assign({}, AUTO, { idEnvio: 'recusado-1' });
+  assert.equal(processar(abasBase(), reenvio).res.passagensNovas.length, 1);
+  const repetido = Object.assign({}, AUTO, { idEnvio: 'aceito-1' });
+  const r = processar(abasBase(), repetido);
+  assert.equal(r.res.ok, true);
+  assert.equal(r.res.passagensNovas.length, 0);
+  assert.deepEqual(r.plano.map((o) => o.aba), ['Log']);
+});
+
+test('alerta quando a chave de um militar é usada em modo PROPRIO por outro WhatsApp', () => {
+  const sub = { tipo: 'REGISTRAR', idEnvio: 'i1',
+    informante: { modo: 'PROPRIO', nomeGuerra: 'ROCHA', turma: 1995, whatsapp: '21911112222', chave: 'm_rocha', identidadesNoAparelho: [] },
+    itens: [{ chave: 'm_rocha', nomeGuerra: 'ROCHA', turma: 1995, ano: 2011, postos: ['Cap'], funcoes: ['INSTRUTOR'] }] };
+  const { res } = processar(abasBase(), sub);
+  assert.ok(res.alertas.some((a) => a.tipo === 'CHAVE_COM_OUTRO_WHATSAPP'));
+  const mesmo = Object.assign({}, sub, { informante: Object.assign({}, sub.informante, { whatsapp: '21998765432' }) });
+  assert.ok(!processar(abasBase(), mesmo).res.alertas.some((a) => a.tipo === 'CHAVE_COM_OUTRO_WHATSAPP'));
+});
+
+test('json do Log é truncado no limite de célula', () => {
+  const { plano } = processar(abasBase(), AUTO);
+  assert.ok(plano.every((o) => o.aba !== 'Log' || o.objeto.json.length <= b.LIMITE_CELULA));
+  const grande = b.linhaDeLog({ idEnvio: 'g', tipo: 'REGISTRAR' }, { ok: true, erros: [] }, AGORA, 'x'.repeat(60000));
+  assert.equal(grande.json.length, b.LIMITE_CELULA);
+});
+
+test('curadoria: aprovar, rejeitar e resolver alerta', () => {
+  assert.deepEqual(b.alteracaoCuradoria('APROVAR', 'cur@x.com', AGORA),
+    { status: 'CONFIRMADO', confirmadoPor: 'CURADOR:cur@x.com', atualizadoEm: AGORA });
+  assert.deepEqual(b.alteracaoCuradoria('REJEITAR', 'cur@x.com', AGORA), { status: 'REJEITADO', atualizadoEm: AGORA });
+  assert.deepEqual(b.alteracaoCuradoria('RESOLVER', 'cur@x.com', AGORA), { resolvido: 'sim — cur@x.com em ' + AGORA });
+  assert.throws(() => b.alteracaoCuradoria('X', 'a', AGORA));
+});
+
+test('planoMescla atualiza as passagens movidas, linha por linha', () => {
+  const abas = abasBase({ Passagens: aba('Passagens', [
+    { id: 'p1', chave: 'm_lima', ano: 2009, postos: 'Cap', funcoes: 'INSTRUTOR', status: 'PENDENTE', informado_por: 'm_x' },
+    { id: 'p2', chave: 'm_rocha', ano: 2009, postos: 'Cap', funcoes: 'INSTRUTOR', status: 'CONFIRMADO', confirmado_por: 'AUTODECLARADO' }
+  ]) });
+  const plano = b.planoMescla(abas, 'm_rocha', 'm_lima', b.criarCtx(AGORA, 2026, () => 'u'));
+  const p1 = plano.find((o) => o.objeto.id === 'p1');
+  assert.equal(p1.tipo, 'atualizar');
+  assert.equal(p1.linha, 2);
+  assert.equal(p1.objeto.chave, 'm_rocha');
+  assert.equal(p1.objeto.status, 'REJEITADO');
+  assert.throws(() => b.planoMescla(abas, 'm_rocha', 'm_rocha', b.criarCtx(AGORA, 2026, () => 'u')), /diferentes/);
+  assert.throws(() => b.planoMescla(abas, 'm_rocha', 'm_nao', b.criarCtx(AGORA, 2026, () => 'u')), /não encontrado/);
+});
+
+test('backupsParaApagar mantém as 30 cópias mais recentes', () => {
+  const arqs = Array.from({ length: 33 }, (_, i) => ({ id: 'f' + i, criado: new Date(2026, 0, i + 1) }));
+  const apagar = b.backupsParaApagar(arqs.slice().reverse(), 30);
+  assert.deepEqual(apagar.sort(), ['f0', 'f1', 'f2']);
+  assert.deepEqual(b.backupsParaApagar(arqs.slice(0, 5), 30), []);
+});

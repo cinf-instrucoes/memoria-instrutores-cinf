@@ -3,12 +3,14 @@ const fs = require('node:fs'); const path = require('node:path'); const vm = req
 
 // Os módulos rodam no navegador e no Apps Script como scripts soltos num escopo global compartilhado
 // (sem `require`/`module`). Aqui os carregamos assim, nas duas ordens de carga.
-const ARQUIVOS = ['core.js', 'periodo.js', 'regras.js', 'quadro.js', 'mensagens.js'];
+const ARQUIVOS = ['core.js', 'periodo.js', 'regras.js', 'quadro.js', 'mensagens.js', 'backend.js'];
 const ORDENS = {
   navegador: ARQUIVOS,
   'Apps Script (alfabética)': ARQUIVOS.slice().sort()
 };
 const fonte = (nome) => fs.readFileSync(path.join(__dirname, nome), 'utf8');
+// Code.gs divide o escopo global com os módulos no Apps Script.
+const CODE_GS = path.join('..', 'apps-script', 'Code.gs');
 
 function carregar(ordem) {
   const ctx = vm.createContext({});
@@ -42,7 +44,7 @@ Object.keys(ORDENS).forEach((nomeOrdem) => {
 
 test('nenhum nome top-level é declarado em dois arquivos', () => {
   const donos = new Map();
-  ARQUIVOS.forEach((nome) => {
+  ARQUIVOS.concat([CODE_GS]).forEach((nome) => {
     const re = /^(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)/gm;
     let m;
     while ((m = re.exec(fonte(nome)))) {
@@ -51,4 +53,24 @@ test('nenhum nome top-level é declarado em dois arquivos', () => {
     }
   });
   assert.ok(donos.size > 20);
+});
+
+test('auxiliares do Code.gs terminam com _ (exceto pontos de entrada, menu e gatilhos)', () => {
+  const publicos = ['doGet', 'doPost', 'onOpen', 'curadoriaAprovar', 'curadoriaRejeitar', 'curadoriaMesclar',
+    'curadoriaResolverAlerta', 'criarBackupDiario', 'prepararPlanilha', 'instalarGatilhoBackup'];
+  const re = /^(?:function|const|let|var)\s+([A-Za-z_$][\w$]*)/gm;
+  let m;
+  const src = fonte(CODE_GS);
+  while ((m = re.exec(src))) {
+    assert.ok(m[1].endsWith('_') || publicos.indexOf(m[1]) >= 0, m[1] + ' deveria terminar com _');
+  }
+});
+
+test('backend.js carrega como script global (sem APIs do Apps Script)', () => {
+  const ctx = carregar(ORDENS['Apps Script (alfabética)']);
+  const saida = vm.runInContext(`respostaPublica(processarSubmissao(estadoDasAbas({
+      Militares: [CABECALHOS.Militares], Passagens: [CABECALHOS.Passagens], Informantes: [CABECALHOS.Informantes], Log: [CABECALHOS.Log]
+    }), { tipo: 'CORROBORAR', idEnvio: 'e', informante: { modo: 'PARA_OUTRO', whatsapp: '21998765432' }, passagemIds: [] },
+    criarCtx('2026-12-03T12:00:00Z', 2026, () => '0123456789abcdef')))`, ctx);
+  assert.equal(saida.ok, true);
 });
