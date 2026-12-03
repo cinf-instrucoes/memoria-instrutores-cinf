@@ -197,6 +197,12 @@ function aplicarRegistrar(estado, sub, ctx, res, trab) {
     informanteChave = novoMilitar(Object.assign({}, primeiro, { nomeGuerra: inf.nomeGuerra, turma: inf.turma }), 'w:' + normalizarWhatsApp(inf.whatsapp)).chave;
     res.informanteChave = informanteChave;
     validos.forEach((x) => { if (x.alvo === FALTA_CHAVE) x.alvo = informanteChave; });
+    // Homônimo já cadastrado por terceiros: só alerta (não vincula, para evitar tomada de identidade).
+    const homonimos = estado.militares.filter((m) => chaveNome(m.nomeGuerra) === chaveNome(inf.nomeGuerra) && turmaCompativel(m.turma, inf.turma));
+    if (homonimos.length) {
+      res.alertas.push({ tipo: 'POSSIVEL_DUPLICATA', detalhe: 'Autocadastro criou ' + informanteChave + ' (' + normalizarNomeGuerra(inf.nomeGuerra) +
+        '), mas já existe militar compatível: ' + homonimos.map((m) => m.chave).join(', ') });
+    }
   }
   const quem = inf.chave || informanteChave || idInformante(inf);
   const chaveInf = inf.chave || informanteChave;
@@ -332,6 +338,12 @@ function aplicarSubmissao(estado, sub, ctx) {
   return res;
 }
 
+// Força da confirmação de uma passagem, para a mescla: curador > confirmado > demais.
+function forcaConfirmacao(p) {
+  if (String(p.confirmadoPor).indexOf('CURADOR:') === 0) return 3;
+  return p.status === 'CONFIRMADO' ? 2 : 1;
+}
+
 function mesclarMilitares(estado, manter, remover, ctx) {
   const trab = criarTrabalho(estado, ctx);
   estado.passagens.filter((p) => p.chave === remover).forEach((orig) => {
@@ -343,6 +355,10 @@ function mesclarMilitares(estado, manter, remover, ctx) {
     const igual = mantidas.find((p) => mesmosValores(p, movida));
     if (igual) {
       const k = trab.alterar(igual);
+      if (forcaConfirmacao(movida) > forcaConfirmacao(k)) {
+        k.status = movida.status;
+        k.confirmadoPor = movida.confirmadoPor;
+      }
       movida.corroboradoPor.forEach((id) => {
         if (id !== k.informadoPor && id !== manter && k.corroboradoPor.indexOf(id) < 0) k.corroboradoPor.push(id);
       });

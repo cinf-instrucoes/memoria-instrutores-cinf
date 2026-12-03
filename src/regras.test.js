@@ -368,3 +368,43 @@ test('paraPublico_nao_vaza_whatsapp_de_corroborador', () => {
   assert.equal(pub.passagens[0].nCorroboracoes, 2);
   assert.deepEqual(pub.passagens[0].corroboradoPor, ['m8']);
 });
+
+test('mesclar_preserva_confirmacao_da_duplicata', () => {
+  const e = est({ militares: [mil('m2', 'LIMA'), mil('m5', 'LIMA', 2000)],
+    passagens: [pas('x1', 'm2', 2009, 'PENDENTE'), pas('x2', 'm5', 2009, 'CONFIRMADO', { confirmadoPor: 'AUTODECLARADO', informadoPor: 'm5' })] });
+  const { passagensAlteradas: alt } = r.mesclarMilitares(e, 'm2', 'm5', mkCtx());
+  const by = (id) => alt.find((p) => p.id === id);
+  assert.equal(by('x1').status, 'CONFIRMADO');
+  assert.equal(by('x1').confirmadoPor, 'AUTODECLARADO');
+  assert.equal(by('x2').status, 'REJEITADO');
+  assert.match(by('x2').nota, /Duplicata mesclada/);
+});
+
+test('mesclar_curador_e_o_mais_forte', () => {
+  const e = est({ militares: [mil('m2', 'LIMA'), mil('m5', 'LIMA')],
+    passagens: [pas('x1', 'm2', 2009, 'CONFIRMADO', { confirmadoPor: 'AUTODECLARADO' }),
+      pas('x2', 'm5', 2009, 'CONFIRMADO', { confirmadoPor: 'CURADOR:a@b.c' })] });
+  const { passagensAlteradas: alt } = r.mesclarMilitares(e, 'm2', 'm5', mkCtx());
+  assert.equal(alt.find((p) => p.id === 'x1').confirmadoPor, 'CURADOR:a@b.c');
+  const e2 = est({ militares: [mil('m2', 'LIMA'), mil('m5', 'LIMA')],
+    passagens: [pas('x1', 'm2', 2009, 'CONFIRMADO', { confirmadoPor: 'CURADOR:a@b.c' }),
+      pas('x2', 'm5', 2009, 'CONFIRMADO', { confirmadoPor: 'AUTODECLARADO' })] });
+  assert.equal(r.mesclarMilitares(e2, 'm2', 'm5', mkCtx()).passagensAlteradas.find((p) => p.id === 'x1').confirmadoPor, 'CURADOR:a@b.c');
+});
+
+test('autocadastro_com_homonimo_gera_alerta_sem_vincular', () => {
+  const e = est({ militares: [mil('m2', 'LIMA')], passagens: [pas('x1', 'm2', 2009)] });
+  const i = inf(null, { nomeGuerra: 'Lima', turma: 1999 });
+  const res = r.aplicarSubmissao(e, reg(i, [item({ nomeGuerra: 'LIMA', turma: 1999, ano: 2012 })]), mkCtx());
+  assert.equal(res.ok, true);
+  assert.equal(res.militaresNovos.length, 1);
+  assert.equal(res.informanteChave, 'm1');
+  assert.equal(res.passagensNovas[0].chave, 'm1');
+  assert.ok(res.alertas.some((a) => a.tipo === 'POSSIVEL_DUPLICATA' && /m2/.test(a.detalhe)));
+});
+
+test('autocadastro_sem_homonimo_nao_gera_alerta', () => {
+  const e = est({ militares: [mil('m2', 'LIMA', 1990)] });
+  const res = r.aplicarSubmissao(e, reg(inf(null, { nomeGuerra: 'LIMA', turma: 1999 }), [item({ turma: 1999, ano: 2012 })]), mkCtx());
+  assert.ok(!res.alertas.some((a) => a.tipo === 'POSSIVEL_DUPLICATA'));
+});
