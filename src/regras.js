@@ -48,8 +48,27 @@ function conjunto(a) {
   return (a || []).slice().sort().join('|');
 }
 
+function outraNormalizada(x) {
+  if ((x.funcoes || []).indexOf('OUTRA') < 0) return '';
+  return String(x.funcaoOutra == null ? '' : x.funcaoOutra).replace(/\s+/g, ' ').trim().toUpperCase();
+}
+
 function mesmosValores(a, b) {
-  return conjunto(a.postos) === conjunto(b.postos) && conjunto(a.funcoes) === conjunto(b.funcoes);
+  return conjunto(a.postos) === conjunto(b.postos) && conjunto(a.funcoes) === conjunto(b.funcoes) &&
+    outraNormalizada(a) === outraNormalizada(b);
+}
+
+// Quem criou/informou: ids que identificam o informante atual (chave, 'w:<whatsapp>').
+function idsDoInformante(inf, wa) {
+  return [inf.chave, 'w:' + wa].filter(Boolean);
+}
+
+function ligadoAoWhatsApp(estado, chave, wa) {
+  return estado.informantes.some((reg) => reg.chave === chave && reg.modo === 'PROPRIO' && normalizarWhatsApp(reg.whatsapp) === wa);
+}
+
+function alertaAutoconfirmacao(chave, nomeGuerra, motivo) {
+  return { tipo: 'AUTOCONFIRMACAO_SUSPEITA', detalhe: 'Autoconfirmação de ' + chave + ' (' + normalizarNomeGuerra(nomeGuerra) + '): ' + motivo };
 }
 
 function juntarNota(nota, texto) {
@@ -113,13 +132,14 @@ function corroborar(trab, p, quem, chaveInf) {
 
 function alertasIdentidade(estado, inf, wa, chaveAtual) {
   const alertas = [];
+  const chaveInf = chaveAtual || inf.chave || null;
   const outros = estado.informantes.filter((reg) => normalizarWhatsApp(reg.whatsapp) === wa).filter((reg) => {
-    if (reg.chave && chaveAtual && reg.chave !== chaveAtual) return true;
+    if (reg.chave && chaveInf && reg.chave !== chaveInf) return true;
     return inf.modo === 'PROPRIO' && reg.modo === 'PROPRIO' && chaveNome(reg.nomeGuerra) !== chaveNome(inf.nomeGuerra);
   });
   if (outros.length) {
     alertas.push({ tipo: 'WHATSAPP_MULTIPLAS_IDENTIDADES',
-      detalhe: 'WhatsApp ' + wa + ' usado por ' + (chaveAtual || chaveNome(inf.nomeGuerra)) + ' e por ' +
+      detalhe: 'WhatsApp usado por ' + (chaveInf || chaveNome(inf.nomeGuerra)) + ' e por ' +
         outros.map((o) => o.chave || chaveNome(o.nomeGuerra)).join(', ') });
   }
   if (inf.modo === 'PROPRIO') {
@@ -221,6 +241,7 @@ function aplicarRegistrar(estado, sub, ctx, res, trab) {
   });
 
   // Aplicação item a item.
+  let autoconfirmou = false;
   validos.forEach((x) => {
     const { item, proprio, r } = x;
     const chave = x.alvo;
@@ -233,6 +254,7 @@ function aplicarRegistrar(estado, sub, ctx, res, trab) {
         const c = trab.alterar(igual);
         c.status = 'CONFIRMADO';
         c.confirmadoPor = 'AUTODECLARADO';
+        autoconfirmou = true;
       } else {
         const aviso = corroborar(trab, igual, quem, chaveInf);
         if (aviso) r.avisos.push(aviso);
@@ -249,8 +271,24 @@ function aplicarRegistrar(estado, sub, ctx, res, trab) {
       });
       return;
     }
+    if (proprio) autoconfirmou = true;
     trab.criar(Object.assign(base, proprio ? { status: 'CONFIRMADO', confirmadoPor: 'AUTODECLARADO' } : { status: 'PENDENTE' }));
   });
+
+  // Autoconfirmação por chave pública (sem token): o WhatsApp não está ligado ao militar e ele foi criado/informado
+  // pelo próprio informante, ou ninguém o reivindicou ainda. Só alerta; nunca bloqueia.
+  const wa = normalizarWhatsApp(inf.whatsapp);
+  const alvoMilitar = proprioModo && inf.chave ? estado.militares.find((m) => m.chave === inf.chave) : null;
+  if (autoconfirmou && alvoMilitar && !ligadoAoWhatsApp(estado, alvoMilitar.chave, wa)) {
+    const ids = idsDoInformante(inf, wa);
+    const mesmoCriador = ids.indexOf(alvoMilitar.criadoPor) >= 0 || estado.passagens.some((p) => p.chave === alvoMilitar.chave && ids.indexOf(p.informadoPor) >= 0);
+    const ninguemReivindicou = !estado.informantes.some((reg) => reg.chave === alvoMilitar.chave && reg.modo === 'PROPRIO');
+    if (mesmoCriador || ninguemReivindicou) {
+      res.alertas.push(alertaAutoconfirmacao(alvoMilitar.chave, alvoMilitar.nomeGuerra, mesmoCriador
+        ? 'WhatsApp sem vínculo prévio, e o militar foi criado ou informado pelo mesmo informante.'
+        : 'WhatsApp sem vínculo prévio e nenhum token usado; primeira reivindicação da chave.'));
+    }
+  }
 
   info.forEach((x) => { x.r.ok = x.r.erros.length === 0; });
   res.itens = info.map((x) => x.r);
@@ -290,6 +328,7 @@ function aplicarSubmissao(estado, sub, ctx) {
       chaveAtual = chaveRegistro = militar.chave;
     }
     const autor = sub.souEu ? militar.chave : quem;
+    const autoconfirmouIds = [];
     (sub.decisoes || []).forEach((d) => {
       const p = trab.obter(d.passagemId);
       if (!p || p.chave !== militar.chave || p.status === 'REJEITADO') { res.avisos.push('Registro não encontrado.'); return; }
@@ -306,17 +345,32 @@ function aplicarSubmissao(estado, sub, ctx) {
       }
       const postos = d.postos || p.postos;
       const funcoes = d.funcoes || p.funcoes;
-      if (mesmosValores(p, { postos, funcoes })) {
+      const funcaoOutra = d.funcaoOutra !== undefined ? d.funcaoOutra : p.funcaoOutra;
+      if (mesmosValores(p, { postos, funcoes, funcaoOutra })) {
         if (p.status === 'CONFIRMADO') return;
+        if (p.status === 'DIVERGENTE') {
+          // D4: a contestação de terceiro não é limpa pelo próprio; os curadores decidem.
+          const c = trab.alterar(p);
+          c.nota = juntarNota(c.nota, 'Confirmado pelo próprio');
+          return;
+        }
         const c = trab.alterar(p);
         c.status = 'CONFIRMADO';
         c.confirmadoPor = 'AUTODECLARADO';
+        autoconfirmouIds.push(p.id);
       } else {
         const c = trab.alterar(p);
         c.status = 'DIVERGENTE';
         c.nota = juntarNota(c.nota, 'Correção pelo próprio: postos ' + postos.join('/') + '; funções ' + funcoes.join('/'));
       }
     });
+    if (sub.souEu && autoconfirmouIds.length && !ligadoAoWhatsApp(estado, militar.chave, wa)) {
+      const ids = idsDoInformante(inf, wa);
+      const criou = ids.indexOf(militar.criadoPor) >= 0 || estado.passagens.some((p) => p.chave === militar.chave && ids.indexOf(p.informadoPor) >= 0);
+      if (criou) {
+        res.alertas.push(alertaAutoconfirmacao(militar.chave, militar.nomeGuerra, 'quem criou ou informou o registro confirmou-o como se fosse o próprio.'));
+      }
+    }
   } else if (sub.tipo === 'CONTESTAR') {
     const p = trab.obter(sub.passagemId);
     if (!p || p.status === 'REJEITADO') { res.ok = false; res.erros.push('Registro não encontrado'); return res; }
@@ -377,8 +431,9 @@ function mesclarMilitares(estado, manter, remover, ctx) {
 }
 
 function paraPublico(estado) {
+  const visiveis = new Set(estado.passagens.filter((p) => p.status !== 'REJEITADO').map((p) => p.chave));
   return {
-    militares: estado.militares.map((m) => ({ chave: m.chave, nomeGuerra: m.nomeGuerra, turma: m.turma })),
+    militares: estado.militares.filter((m) => visiveis.has(m.chave)).map((m) => ({ chave: m.chave, nomeGuerra: m.nomeGuerra, turma: m.turma })),
     passagens: estado.passagens.filter((p) => p.status !== 'REJEITADO').map((p) => ({
       id: p.id, chave: p.chave, ano: p.ano, postos: p.postos.slice(), funcoes: p.funcoes.slice(), funcaoOutra: p.funcaoOutra,
       status: p.status,
@@ -389,6 +444,52 @@ function paraPublico(estado) {
   };
 }
 
+// Normalização de dados vindos de planilha/JSON (strings): devolve cópias, sem alterar a entrada.
+function numeroOuNulo(v) {
+  if (v === '' || v === undefined || v === null) return null;
+  if (typeof v === 'string' && /^\s*\d+\s*$/.test(v)) return Number(v);
+  return v;
+}
+
+function listaDe(v, separador) {
+  if (Array.isArray(v)) return v.slice();
+  if (v === '' || v === undefined || v === null) return [];
+  return String(v).split(separador).map((s) => s.trim()).filter(Boolean);
+}
+
+const SEP_LISTA = /[\/,;|]/;
+
+function normalizarEstado(bruto) {
+  const b = bruto || {};
+  return {
+    militares: (b.militares || []).map((m) => Object.assign({}, m, { turma: numeroOuNulo(m.turma) })),
+    passagens: (b.passagens || []).map((p) => Object.assign({}, p, {
+      ano: numeroOuNulo(p.ano), postos: listaDe(p.postos, SEP_LISTA), funcoes: listaDe(p.funcoes, SEP_LISTA),
+      corroboradoPor: listaDe(p.corroboradoPor, /[;,|]/)
+    })),
+    informantes: (b.informantes || []).map((i) => Object.assign({}, i, { turma: numeroOuNulo(i.turma) })),
+    idsEnvio: listaDe(b.idsEnvio, /[;,|]/)
+  };
+}
+
+function normalizarSubmissao(bruta) {
+  const s = Object.assign({}, bruta);
+  if (s.informante) s.informante = Object.assign({}, s.informante, { turma: numeroOuNulo(s.informante.turma) });
+  if (s.itens) {
+    s.itens = s.itens.map((i) => Object.assign({}, i, {
+      turma: numeroOuNulo(i.turma), ano: numeroOuNulo(i.ano), postos: listaDe(i.postos, SEP_LISTA), funcoes: listaDe(i.funcoes, SEP_LISTA)
+    }));
+  }
+  if (s.passagemIds !== undefined) s.passagemIds = listaDe(s.passagemIds, /[;,|]/);
+  if (s.decisoes) {
+    s.decisoes = s.decisoes.map((d) => Object.assign({}, d,
+      d.postos !== undefined ? { postos: listaDe(d.postos, SEP_LISTA) } : {},
+      d.funcoes !== undefined ? { funcoes: listaDe(d.funcoes, SEP_LISTA) } : {}));
+  }
+  return s;
+}
+
 if (typeof module !== 'undefined') module.exports = {
-  idInformante, podeCorroborar, resolverMilitar, aplicarSubmissao, mesclarMilitares, paraPublico
+  idInformante, podeCorroborar, resolverMilitar, aplicarSubmissao, mesclarMilitares, paraPublico,
+  normalizarEstado, normalizarSubmissao
 };

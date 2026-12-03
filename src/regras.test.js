@@ -408,3 +408,145 @@ test('autocadastro_sem_homonimo_nao_gera_alerta', () => {
   const res = r.aplicarSubmissao(e, reg(inf(null, { nomeGuerra: 'LIMA', turma: 1999 }), [item({ turma: 1999, ano: 2012 })]), mkCtx());
   assert.ok(!res.alertas.some((a) => a.tipo === 'POSSIVEL_DUPLICATA'));
 });
+
+// ---- Correções da revisão final ----
+const WAID = 'w:5521998765432';
+
+test('I1a: PROPRIO com chave pública de militar criado pelo mesmo informante gera AUTOCONFIRMACAO_SUSPEITA (sem bloquear)', () => {
+  const m2 = Object.assign(mil('m2', 'LIMA', 1999), { criadoPor: WAID });
+  const e = est({ militares: [m2, mil('m9', 'REIS')], passagens: [pas('x9', 'm9', 2009, 'CONFIRMADO')] });
+  const res = r.aplicarSubmissao(e, reg(inf('m2', { nomeGuerra: 'LIMA', turma: 1999 }), [item({ chave: 'm2', turma: 1999, ano: 2012 })]), mkCtx());
+  assert.equal(res.ok, true);
+  assert.equal(res.passagensNovas[0].status, 'CONFIRMADO');
+  const a = res.alertas.filter((x) => x.tipo === 'AUTOCONFIRMACAO_SUSPEITA');
+  assert.equal(a.length, 1);
+  assert.ok(!/5521998765432/.test(a[0].detalhe), 'detalhe não pode conter WhatsApp');
+  assert.match(a[0].detalhe, /m2/);
+});
+
+test('I1a: sem alerta quando o WhatsApp já está ligado à chave, ou no autocadastro', () => {
+  const m2 = Object.assign(mil('m2', 'LIMA', 1999), { criadoPor: WAID });
+  const ligado = { whatsapp: '5521998765432', chave: 'm2', nomeGuerra: 'LIMA', turma: 1999, modo: 'PROPRIO' };
+  const e = est({ militares: [m2], informantes: [ligado] });
+  const res = r.aplicarSubmissao(e, reg(inf('m2', { nomeGuerra: 'LIMA', turma: 1999 }), [item({ chave: 'm2', turma: 1999, ano: 2012 })]), mkCtx());
+  assert.equal(res.passagensNovas[0].status, 'CONFIRMADO');
+  assert.ok(!res.alertas.some((x) => x.tipo === 'AUTOCONFIRMACAO_SUSPEITA'));
+  const auto = r.aplicarSubmissao(est(), reg(inf(null, { nomeGuerra: 'LIMA', turma: 1999 }), [item({ turma: 1999, ano: 2012 })]), mkCtx());
+  assert.ok(!auto.alertas.some((x) => x.tipo === 'AUTOCONFIRMACAO_SUSPEITA'));
+});
+
+test('I1b: CONFIRMAR souEu pelo mesmo informante que criou o militar (token do avisar) gera alerta', () => {
+  // Terceiro registra LIMA e recebe o token em `avisar`.
+  const e0 = est({ militares: [mil('m9', 'REIS')], passagens: [pas('x9', 'm9', 2009, 'CONFIRMADO')] });
+  const res1 = r.aplicarSubmissao(e0, reg(inf('m9', { modo: 'PARA_OUTRO' }), [item({ nomeGuerra: 'LIMA' })]), mkCtx());
+  assert.equal(res1.avisar.length, 1);
+  const e1 = aplicar(e0, res1, 'e1');
+  const novo = e1.militares.find((m) => m.nomeGuerra === 'LIMA');
+  assert.equal(novo.token, res1.avisar[0].token);
+  const pid = e1.passagens.find((p) => p.chave === novo.chave).id;
+  const res2 = r.aplicarSubmissao(e1, conf(inf('m9', { modo: 'PARA_OUTRO' }), true, [{ passagemId: pid, aceita: true }], novo.token), mkCtx());
+  assert.equal(res2.passagensAlteradas[0].status, 'CONFIRMADO');
+  const a = res2.alertas.filter((x) => x.tipo === 'AUTOCONFIRMACAO_SUSPEITA');
+  assert.equal(a.length, 1);
+  assert.ok(!/5521998765432/.test(a[0].detalhe));
+  // Outra pessoa (outro WhatsApp, sem relação com o registro) confirmando: sem alerta.
+  const res3 = r.aplicarSubmissao(e1, conf(inf(null, { whatsapp: '21911112222' }), true, [{ passagemId: pid, aceita: true }], novo.token), mkCtx());
+  assert.ok(!res3.alertas.some((x) => x.tipo === 'AUTOCONFIRMACAO_SUSPEITA'));
+});
+
+test('I1b: CONFIRMAR souEu por quem informou a passagem (informadoPor) gera alerta', () => {
+  const res = r.aplicarSubmissao(base([], { informadoPor: WAID }), conf(inf(null), true, [{ passagemId: 'x1', aceita: true }]), mkCtx());
+  assert.equal(res.passagensAlteradas[0].status, 'CONFIRMADO');
+  assert.ok(res.alertas.some((x) => x.tipo === 'AUTOCONFIRMACAO_SUSPEITA'));
+});
+
+test('D4: CONFIRMAR souEu sem alterações não limpa passagem DIVERGENTE', () => {
+  const e = base([], { status: 'DIVERGENTE', nota: 'Contestação (ANO): foi 2010 — por m8' });
+  const res = r.aplicarSubmissao(e, conf(inf(null), true, [{ passagemId: 'x1', aceita: true }]), mkCtx());
+  const p = res.passagensAlteradas.find((x) => x.id === 'x1');
+  assert.equal(p.status, 'DIVERGENTE');
+  assert.equal(p.confirmadoPor, '');
+  assert.match(p.nota, /Contestação \(ANO\)/);
+  assert.match(p.nota, /Confirmado pelo próprio/);
+});
+
+test('R3: PARA_OUTRO com chave existente mantém alerta WHATSAPP_MULTIPLAS_IDENTIDADES', () => {
+  const e = est({ militares: [mil('m2', 'LIMA'), mil('m3', 'SOUZA', 1999), mil('m9', 'REIS')], passagens: [pas('x9', 'm9', 2009, 'CONFIRMADO')],
+    informantes: [{ whatsapp: '5521998765432', chave: 'm3', nomeGuerra: 'SOUZA', turma: 1999, modo: 'PROPRIO' }] });
+  const res = r.aplicarSubmissao(e, reg(inf('m9', { modo: 'PARA_OUTRO' }), [item({ nomeGuerra: 'LIMA', chave: 'm2' })]), mkCtx());
+  assert.equal(res.ok, true);
+  assert.ok(res.alertas.some((a) => a.tipo === 'WHATSAPP_MULTIPLAS_IDENTIDADES'));
+});
+
+test('funcaoOutra diferente não corrobora nem confirma', () => {
+  const outra = (txt) => ({ funcoes: ['OUTRA'], funcaoOutra: txt });
+  const e = base([], outra('Chefe da Seção'));
+  const res = r.aplicarSubmissao(e, reg(inf('m8', { modo: 'PARA_OUTRO' }), [item({ chave: 'm2', funcoes: ['OUTRA'], funcaoOutra: 'Adjunto' })]), mkCtx());
+  assert.equal(res.passagensNovas.length, 1);
+  assert.equal(res.passagensNovas[0].status, 'DIVERGENTE');
+  assert.equal(res.passagensAlteradas.find((p) => p.id === 'x1').status, 'DIVERGENTE');
+  // Mesma função (caixa/espaços diferentes) continua corroborando.
+  const ok = r.aplicarSubmissao(e, reg(inf('m8', { modo: 'PARA_OUTRO' }), [item({ chave: 'm2', funcoes: ['OUTRA'], funcaoOutra: '  chefe da seção ' })]), mkCtx());
+  assert.equal(ok.passagensNovas.length, 0);
+  assert.deepEqual(ok.passagensAlteradas[0].corroboradoPor, ['m8']);
+  // CONFIRMAR souEu sem alterar valores aceita uma passagem OUTRA.
+  const c = r.aplicarSubmissao(e, conf(inf(null), true, [{ passagemId: 'x1', aceita: true }]), mkCtx());
+  assert.equal(c.passagensAlteradas[0].status, 'CONFIRMADO');
+});
+
+test('normalizarEstado: planilha com strings', () => {
+  const bruto = { militares: [{ chave: 'm2', nomeGuerra: 'LIMA', turma: '' }, { chave: 'm3', nomeGuerra: 'X', turma: '1998' }],
+    passagens: [Object.assign(pas('x1', 'm2', '2009'), { postos: 'Cap/Maj', funcoes: 'INSTRUTOR', corroboradoPor: 'm8;m7' }),
+      Object.assign(pas('x2', 'm3', 2010), { corroboradoPor: '' })],
+    informantes: [{ whatsapp: '5521998765432', chave: 'm2', nomeGuerra: 'LIMA', turma: '', modo: 'PROPRIO' }], idsEnvio: ['e1'] };
+  const copia = JSON.stringify(bruto);
+  const e = r.normalizarEstado(bruto);
+  assert.equal(JSON.stringify(bruto), copia);
+  assert.equal(e.militares[0].turma, null);
+  assert.equal(e.militares[1].turma, 1998);
+  assert.equal(e.passagens[0].ano, 2009);
+  assert.deepEqual(e.passagens[0].postos, ['Cap', 'Maj']);
+  assert.deepEqual(e.passagens[0].funcoes, ['INSTRUTOR']);
+  assert.deepEqual(e.passagens[0].corroboradoPor, ['m8', 'm7']);
+  assert.deepEqual(e.passagens[1].corroboradoPor, []);
+  assert.equal(e.informantes[0].turma, null);
+  assert.deepEqual(e.idsEnvio, ['e1']);
+  // Já correto: inalterado.
+  const ok = est({ militares: [mil('m2', 'LIMA', 1999)], passagens: [pas('x1', 'm2', 2009)] });
+  assert.deepEqual(r.normalizarEstado(ok), ok);
+});
+
+test('normalizarSubmissao: strings e vazios', () => {
+  const bruta = { tipo: 'REGISTRAR', idEnvio: 'e1', informante: inf(null, { turma: '1998' }),
+    itens: [{ nomeGuerra: 'LIMA', turma: '', ano: '2009', postos: 'Cap/Maj', funcoes: 'INSTRUTOR' }] };
+  const copia = JSON.stringify(bruta);
+  const s = r.normalizarSubmissao(bruta);
+  assert.equal(JSON.stringify(bruta), copia);
+  assert.equal(s.informante.turma, 1998);
+  assert.equal(s.itens[0].turma, null);
+  assert.equal(s.itens[0].ano, 2009);
+  assert.deepEqual(s.itens[0].postos, ['Cap', 'Maj']);
+  assert.deepEqual(s.itens[0].funcoes, ['INSTRUTOR']);
+  const certa = reg(inf('m2'), [item({ chave: 'm2' })]);
+  assert.deepEqual(r.normalizarSubmissao(certa), certa);
+});
+
+test('Review Focus 4 com turma "" vinda de planilha', () => {
+  const bruto = { militares: [{ chave: 'm2', nomeGuerra: 'LIMA', turma: '', nomeCompleto: '', token: 'tok-m2', criadoEm: '', criadoPor: '' },
+    { chave: 'm8', nomeGuerra: 'ALVES', turma: '1999', nomeCompleto: '', token: 'tok-m8', criadoEm: '', criadoPor: '' }],
+    passagens: [Object.assign(pas('x1', 'm2', '2009'), { postos: 'Cap', funcoes: 'INSTRUTOR', corroboradoPor: '' }),
+      Object.assign(pas('x8', 'm8', '2010', 'CONFIRMADO'), { postos: 'Cap', funcoes: 'INSTRUTOR', corroboradoPor: '' })],
+    informantes: [], idsEnvio: [] };
+  const e = congelar(r.normalizarEstado(bruto));
+  const res = r.aplicarSubmissao(e, conf(inf('m8'), false, [{ passagemId: 'x1', aceita: true }]), mkCtx());
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.passagensAlteradas[0].corroboradoPor, ['m8']);
+  assert.equal(res.passagensAlteradas[0].status, 'PENDENTE');
+});
+
+test('paraPublico: omite militares sem passagem visível', () => {
+  const e = est({ militares: [mil('m1', 'A'), mil('m2', 'B'), mil('m3', 'C')],
+    passagens: [pas('p1', 'm1', 2009, 'CONFIRMADO'), pas('p2', 'm2', 2009, 'REJEITADO')] });
+  const pub = r.paraPublico(e);
+  assert.deepEqual(pub.militares.map((m) => m.chave), ['m1']);
+});
