@@ -6,3 +6,4 @@ apps-script/*.gs
 .clasprc*.json
 .clasp.json
 dist/
+_site/

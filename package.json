@@ -4,6 +4,8 @@
   "scripts": {
     "test": "node --test \"src/**/*.test.js\"",
     "build:gas": "node scripts/build-gas.mjs",
-    "deploy:gas": "npm run build:gas && clasp push"
+    "deploy:gas": "npm run build:gas && clasp push",
+    "site": "node scripts/build-site.mjs",
+    "serve": "npm run site && python3 -m http.server 8080 -d _site"
   }
 }

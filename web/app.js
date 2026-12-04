@@ -1,0 +1,102 @@
+// CINF: api, armazenamento local, informante e roteador por hash.
+// Cada tela é um global window.Tela<Nome> = { render(el, params) }.
+(function () {
+  const C = window.CINF;
+
+  function storageOuNull() {
+    try { return window.localStorage || null; } catch (e) { return null; }
+  }
+
+  let promessaDados = null;
+
+  C.api = {
+    // Cache em memória com uma única Promise compartilhada; se falhar, a próxima chamada tenta de novo.
+    dados() {
+      if (!promessaDados) {
+        promessaDados = fetch(C.WEBAPP_URL + '?acao=dados')
+          .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+          .then((d) => { if (!d || d.ok === false) throw new Error('RESPOSTA_INVALIDA'); return d; })
+          .catch((e) => { promessaDados = null; throw e; });
+      }
+      return promessaDados;
+    },
+    confirmacao(token) {
+      return fetch(C.WEBAPP_URL + '?acao=confirmacao&token=' + encodeURIComponent(token))
+        .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    },
+    // O mesmo `sub` (com o mesmo idEnvio) é reenviado a cada tentativa; falha final = SEM_CONEXAO.
+    async enviar(sub) {
+      try {
+        const r = await comRetentativa(async () => {
+          const resp = await fetch(C.WEBAPP_URL, {
+            method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(sub)
+          });
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          return resp.json();
+        });
+        promessaDados = null; // o quadro mudou
+        return r;
+      } catch (e) {
+        throw new Error('SEM_CONEXAO');
+      }
+    }
+  };
+
+  C.local = criarArmazenamento(storageOuNull());
+  const CHAVE_INFORMANTE = 'cinf.informante';
+  C.informante = () => C.local.get(CHAVE_INFORMANTE);
+  C.salvarInformante = (inf) => C.local.set(CHAVE_INFORMANTE, inf);
+
+  const ROTAS = {
+    inicio: 'TelaInicio', vitrine: 'TelaVitrine', identificacao: 'TelaIdentificacao', autocadastro: 'TelaAutocadastro',
+    colegas: 'TelaColegas', quadro: 'TelaQuadro', confirmar: 'TelaConfirmar', sucesso: 'TelaSucesso'
+  };
+
+  function lerHash() {
+    const partes = (location.hash || '').replace(/^#\/?/, '').split('/');
+    const rota = partes[0] || 'inicio';
+    const resto = partes.slice(1).join('/');
+    const params = {};
+    if (rota === 'colegas' || rota === 'quadro') {
+      const ano = /^\d{4}$/.test(resto) ? Number(resto) : null;
+      params.ano = ano;
+    }
+    if (rota === 'confirmar') {
+      try { params.token = decodeURIComponent(resto); } catch (e) { params.token = resto; }
+    }
+    return { rota, params };
+  }
+
+  function emConstrucao(raiz) {
+    ui.montar(raiz, ui.tela({
+      titulo: 'Em construção',
+      corpo: [ui.ficha('Esta tela ainda não está pronta', [ui.el('p', null, 'Volte para o início.')])],
+      acao: ui.botao('Voltar ao início', () => C.ir('#inicio'))
+    }));
+  }
+
+  function desenhar() {
+    const { rota, params } = lerHash();
+    if (!ROTAS[rota]) { C.ir('#inicio'); return; }
+    const raiz = document.getElementById('app');
+    const tela = window[ROTAS[rota]];
+    window.scrollTo(0, 0);
+    if (!tela || typeof tela.render !== 'function') { emConstrucao(raiz); return; }
+    try {
+      tela.render(raiz, params);
+    } catch (e) {
+      ui.montar(raiz, ui.tela({ titulo: 'Algo deu errado', corpo: [ui.erro('Não foi possível abrir esta tela.')], acao: ui.botao('Voltar ao início', () => C.ir('#inicio')) }));
+      if (window.console) console.error(e);
+    }
+  }
+
+  C.ir = function (hash) {
+    const alvo = String(hash).charAt(0) === '#' ? String(hash) : '#' + hash;
+    if (location.hash === alvo) desenhar(); else location.hash = alvo;
+  };
+
+  C.iniciar = function () {
+    window.addEventListener('hashchange', desenhar);
+    desenhar();
+  };
+})();
