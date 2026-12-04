@@ -25,8 +25,13 @@ window.TelaContestar = (function () {
     const erroMotivo = ui.el('div', null);
     const salvo = I.whatsappSalvo();
     const zap = salvo ? null : I.campoWhatsApp('contestar-zap', '');
-    const area = ui.el('textarea', { id: 'contestar-texto', rows: '4', maxlength: '1000', autocomplete: 'off', spellcheck: 'false' });
-    area.addEventListener('input', () => { texto = area.value; });
+    const area = ui.el('textarea', { id: 'contestar-texto', rows: '4', maxlength: '500', autocomplete: 'off', spellcheck: 'false' });
+    const contador = ui.el('p', { class: 'campo-nota mono', 'aria-live': 'polite' }, '0/500');
+    area.addEventListener('input', () => {
+      if (area.value.length > 500) area.value = area.value.slice(0, 500);
+      texto = area.value;
+      contador.textContent = texto.length + '/500';
+    });
 
     const btn = ui.botao('Enviar', enviar);
 
@@ -41,7 +46,7 @@ window.TelaContestar = (function () {
       btn.disabled = true;
       btn.textContent = 'Enviando…';
       ui.montar(msgs, ui.carregando('Enviando… pode levar alguns segundos.'));
-      const corpo = { passagemId: passagem.passagemId, motivo, texto: texto.trim() };
+      const corpo = { passagemId: passagem.passagemId, motivo, texto: texto.trim().slice(0, 500) };
       const informante = I.informanteCom(wa);
       const sub = montarSubmissao('CONTESTAR', envios.idPara(JSON.stringify([corpo, wa])), informante, corpo);
       let res;
@@ -81,7 +86,7 @@ window.TelaContestar = (function () {
       erroMotivo,
       ui.el('div', { class: 'campo area' },
         ui.el('label', { for: 'contestar-texto' }, 'Explique'), area,
-        ui.el('p', { class: 'campo-nota' }, 'Diga o que é o correto, se souber.'))
+        ui.el('p', { class: 'campo-nota' }, 'Diga o que é o correto, se souber.'), contador)
     ];
     if (zap) corpoTela.push(zap.no);
     corpoTela.push(msgs);
