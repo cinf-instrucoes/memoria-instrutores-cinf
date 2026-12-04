@@ -140,8 +140,9 @@ const ui = (function () {
     raiz.appendChild(no);
     // Troca de tela: o foco vai ao primeiro campo inválido ou, se não houver, ao título.
     if (raiz.id === 'app') {
-      const alvo = raiz.querySelector('[aria-invalid="true"]');
-      if (alvo) { alvo.focus(); return; }
+      // A vitrine tem um campo inválido de demonstração: não deve roubar o foco.
+      const alvo = location.hash === '#vitrine' ? null : raiz.querySelector('[aria-invalid="true"]');
+      if (alvo) { alvo.focus({ preventScroll: true }); alvo.scrollIntoView({ block: 'nearest' }); return; }
       const h = raiz.querySelector('.titulo');
       if (h) h.focus({ preventScroll: true });
     }

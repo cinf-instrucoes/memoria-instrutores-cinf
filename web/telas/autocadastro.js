@@ -183,9 +183,14 @@ window.TelaAutocadastro = {
 
     // Guarda a identidade criada no servidor. Envio PARA_OUTRO nunca sobrescreve um registro que já tem chave.
     function guardarIdentidade(informante, chaveRes) {
-      const chave = chaveRes || informante.chave || null;
       const anterior = C.informante();
-      if (informante.modo === 'PARA_OUTRO' && anterior && anterior.chave) return;
+      if (informante.modo === 'PARA_OUTRO') {
+        // Nunca identifica quem preenche: só guarda os contatos, com chave nula, se não havia registro com chave.
+        if (anterior && anterior.chave) return;
+        C.salvarInformante(Object.assign({}, informante, { chave: null }));
+        return;
+      }
+      const chave = chaveRes || informante.chave || null;
       C.salvarInformante(Object.assign({}, informante, { chave }));
       if (chave && informante.identidadesNoAparelho.indexOf(chave) < 0) C.local.set('cinf.identidades', informante.identidadesNoAparelho.concat([chave]));
     }
