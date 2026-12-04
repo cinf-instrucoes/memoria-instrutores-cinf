@@ -240,7 +240,7 @@ window.TelaAutocadastro = {
         // Quem veio de #colegas/<ano> sem identificação volta para lá (cinf.retorno); senão segue para o ano do registro.
         const retorno = C.local.get('cinf.retorno');
         C.local.remover('cinf.retorno');
-        C.local.set('cinf.sucesso', Object.assign(estadoSucesso(res, itens.length), { proximo: typeof retorno === 'string' && /^#colegas(\/\d{4})?$/.test(retorno) ? retorno : '#colegas/' + itens[0].ano }));
+        C.local.set('cinf.sucesso', Object.assign(estadoSucesso(res, itens.length), { proximo: retorno && typeof retorno.hash === 'string' && retorno.ate > Date.now() && /^#colegas(\/\d{4})?$/.test(retorno.hash) ? retorno.hash : '#colegas/' + itens[0].ano }));
         C.ir('#sucesso');
       }
 

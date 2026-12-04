@@ -67,6 +67,24 @@ function itensDasLinhas(linhas, ano) {
   return { itens, indices };
 }
 
+// Limite do backend: no máximo 50 itens por envio. Cada lote leva seus índices de volta às linhas.
+function dividirEmLotes(itens, indices, tamanho) {
+  const t = tamanho > 0 ? tamanho : 50;
+  const lotes = [];
+  for (let i = 0; i < itens.length; i += t) lotes.push({ itens: itens.slice(i, i + t), indices: indices.slice(i, i + t) });
+  return lotes;
+}
+
+// Reenvio com o mesmo idEnvio de um envio já gravado: o servidor responde ok sem itens.
+function envioJaRecebido(resultado, nEnviados) {
+  return !!resultado && resultado.ok !== false && nEnviados > 0 && (resultado.itens || []).length === 0;
+}
+
+// Outra linha (que não `exceto`) já usa esta chave?
+function chaveJaUsada(linhas, chave, exceto) {
+  return !!chave && linhas.some((l) => l !== exceto && l.chave === chave);
+}
+
 function aplicarResultado(linhas, indices, resultado) {
   const novas = linhas.map((l) => Object.assign({}, l));
   (resultado.itens || []).forEach((r, k) => {
@@ -147,6 +165,6 @@ function novoIdEnvio() {
 }
 
 if (typeof module !== 'undefined') module.exports = {
-  validarPeriodos, itensDoAutocadastro, montarSubmissao, itensDasLinhas, aplicarResultado, identidadeExistente,
+  validarPeriodos, itensDoAutocadastro, montarSubmissao, itensDasLinhas, dividirEmLotes, envioJaRecebido, chaveJaUsada, aplicarResultado, identidadeExistente,
   estadoSucesso, marcarAvisado, decisoesConfirmacao, comRetentativa, criarArmazenamento, novoIdEnvio
 };

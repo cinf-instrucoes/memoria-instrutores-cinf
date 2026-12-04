@@ -20,7 +20,7 @@
     const inf = C.informante() || {};
     const ids = C.local.get('cinf.identidades');
     return {
-      modo: inf.modo || (inf.chave ? 'PROPRIO' : 'PARA_OUTRO'), nomeGuerra: inf.nomeGuerra,
+      modo: inf.chave ? 'PROPRIO' : 'PARA_OUTRO', // `modo` guardado não prova identidade nomeGuerra: inf.nomeGuerra,
       turma: inf.turma === null || inf.turma === undefined ? null : Number(inf.turma),
       whatsapp: inf.whatsapp, chave: inf.chave || null,
       identidadesNoAparelho: Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : []
@@ -38,7 +38,7 @@
       const inf = C.informante();
       if (!inf || typeof inf !== 'object' || !inf.whatsapp) {
         // Sem identificação neste aparelho: identifica primeiro e volta (o autocadastro usa cinf.retorno ao concluir).
-        C.local.set('cinf.retorno', params.ano ? '#colegas/' + params.ano : '#colegas');
+        C.local.set('cinf.retorno', { hash: params.ano ? '#colegas/' + params.ano : '#colegas', ate: Date.now() + 3600000 });
         C.ir('#identificacao');
         return;
       }
@@ -93,8 +93,9 @@
 
       function atualizarBotao() {
         const n = itensDasLinhas(linhas, ano).itens.length;
-        btn.disabled = enviando || n === 0;
-        btn.textContent = enviando ? 'Enviando…' : (falhaRede ? 'Tentar de novo' : (n === 0 ? 'Enviar nomes' : 'Enviar ' + n + (n === 1 ? ' nome' : ' nomes')));
+        const concluir = n === 0 && linhas.some((l) => l.estado === 'GRAVADA');
+        btn.disabled = enviando || (n === 0 && !concluir);
+        btn.textContent = enviando ? 'Enviando…' : (falhaRede ? 'Tentar de novo' : (concluir ? 'Concluir' : (n === 0 ? 'Enviar nomes' : 'Enviar ' + n + (n === 1 ? ' nome' : ' nomes'))));
       }
       function mudou() { falhaRede = false; salvar(); atualizarBotao(); }
 
@@ -122,7 +123,7 @@
           id: 'colega-nome-' + i, rotulo: 'Nome de guerra', tipo: 'text', valor: l.nomeGuerra, erro: l.estado === 'ERRO' ? (l.erro || 'Não foi possível gravar') : null,
           onInput: (v) => {
             l.nomeGuerra = v;
-            if (l.chave) { l.chave = null; l.turma = null; pintarVinculo(); pintarExtras(); }
+            if (l.chave) { l.chave = null; l.turma = null; pintarVinculo(); pintarExtras(); pintarContinuaram(); }
             delete l.estado; delete l.erro;
             mudou();
             pintarSugestoes();
@@ -132,18 +133,19 @@
             if (!vazia(l)) { garantirLinhaVazia(); salvar(); desenharLinhas(linhas.length - 1); atualizarBotao(); }
           }
         });
+        nome.entrada.setAttribute('maxlength', '200');
         nome.entrada.setAttribute('aria-label', 'Nome de guerra, linha ' + (i + 1));
 
         function pintarSugestoes() {
           const v = String(l.nomeGuerra).trim();
-          const achados = !l.chave && d.publico && v.length >= 2 ? sugerirParaAno(v, ano, d.publico) : [];
+          const achados = !l.chave && d.publico && v.length >= 2 ? sugerirParaAno(v, ano, d.publico).filter((s) => !chaveJaUsada(linhas, s.chave, l)) : [];
           pintar(sug, achados.map((s) => ui.botao(s.rotulo + ' · ' + s.anos.join(', '), () => {
             const m = militar(s.chave);
             l.chave = s.chave;
             if (m) { l.nomeGuerra = m.nomeGuerra; l.turma = m.turma; }
             delete l.estado; delete l.erro;
             nome.entrada.value = l.nomeGuerra;
-            mudou(); pintarSugestoes(); pintarVinculo(); pintarExtras();
+            mudou(); pintarSugestoes(); pintarVinculo(); pintarExtras(); pintarContinuaram();
             nome.entrada.focus();
           }, { tipo: 'sugestao' })));
         }
@@ -158,7 +160,7 @@
           if (funcaoAberta) {
             f.push(ui.escolhas(Object.keys(FUNCOES).map((k) => ({ valor: k, rotulo: FUNCOES[k] })), [l.funcao], (v) => { l.funcao = v[0]; mudou(); pintarExtras(); }));
             if (l.funcao === 'OUTRA') {
-              f.push(ui.campo({ id: 'colega-outra-' + i, rotulo: 'Qual função?', tipo: 'text', valor: l.funcaoOutra || '', onInput: (v) => { l.funcaoOutra = v; mudou(); } }));
+              f.push(ui.campo({ id: 'colega-outra-' + i, rotulo: 'Qual função?', tipo: 'text', valor: l.funcaoOutra || '', onInput: (v) => { l.funcaoOutra = v.slice(0, 200); mudou(); } }));
             }
           }
           const turmaAberta = !l.chave && abertos.turma.has(l);
@@ -178,7 +180,10 @@
         pintarSugestoes(); pintarVinculo(); pintarExtras();
         const no = ui.el('section', { class: 'ficha linha-colega' + (l.estado === 'ERRO' ? ' linha-erro' : '') },
           ui.el('div', { class: 'linha-cabeca' }, numero, miniBotao('Remover', () => {
-            linhas.splice(i, 1); garantirLinhaVazia(); salvar(); desenharLinhas(); pintarContinuaram(); atualizarBotao();
+            linhas.splice(i, 1); garantirLinhaVazia(); salvar();
+            // Se só sobraram linhas já gravadas (ex.: removeu a única com erro), conclui em vez de travar.
+            if (itensDasLinhas(linhas, ano).itens.length === 0 && linhas.some((x) => x.estado === 'GRAVADA')) { finalizar(); return; }
+            desenharLinhas(); pintarContinuaram(); atualizarBotao();
           })),
           nome, sug, vinculo, posto, extras);
         return { no, entrada: nome.entrada };
@@ -206,7 +211,7 @@
             tirarVazias();
             lista.forEach((x) => {
               const tem = linhas.findIndex((l) => l.chave === x.chave && l.estado !== 'GRAVADA');
-              if (sel.includes(x.chave) && tem < 0) {
+              if (sel.includes(x.chave) && tem < 0 && !chaveJaUsada(linhas, x.chave, null)) {
                 const m = militar(x.chave);
                 linhas.push(novaLinha({ chave: x.chave, nomeGuerra: m ? m.nomeGuerra : '', turma: m ? m.turma : null, posto: x.postos[x.postos.length - 1] || postoPadrao }));
               } else if (!sel.includes(x.chave) && tem >= 0) {
@@ -231,7 +236,7 @@
             const achados = separarLista(area.value);
             if (!achados.length) { ui.montar(aviso, ui.aviso('Nenhum nome encontrado no texto.')); return; }
             tirarVazias();
-            achados.forEach((a) => linhas.push(novaLinha({ nomeGuerra: a.nomeGuerra, posto: a.posto || postoPadrao })));
+            achados.forEach((a) => linhas.push(novaLinha({ nomeGuerra: a.nomeGuerra.slice(0, 200), posto: a.posto || postoPadrao })));
             garantirLinhaVazia(); salvar();
             pintar(colarEl, null);
             desenharLinhas(); pintarContinuaram(); atualizarBotao();
@@ -253,47 +258,70 @@
       }
       function livre() { enviando = false; travar(false); atualizarBotao(); }
 
+      // Conclui o ano: tudo que tinha para enviar está gravado. Limpa rascunho e acúmulo e vai ao sucesso.
+      function finalizar() {
+        const n = linhas.filter((l) => l.estado === 'GRAVADA').length;
+        const acumulado = C.local.get(chaveAcumulo(ano)) || { gravados: n, enviados: n, aConfirmar: 0, avisar: [] };
+        C.local.remover(chaveRascunho(ano)); C.local.remover(chaveAcumulo(ano));
+        C.local.set('cinf.sucesso', Object.assign({}, acumulado, { proximo: ano < d.anoAtual ? '#colegas/' + (ano + 1) : '#inicio' }));
+        if (vigente()) C.ir('#sucesso');
+      }
+      function idParaLote(assinatura) {
+        ENVIOS[ano] = ENVIOS[ano] || {};
+        if (!ENVIOS[ano][assinatura]) ENVIOS[ano][assinatura] = novoIdEnvio();
+        return ENVIOS[ano][assinatura];
+      }
+
       async function enviar() {
         if (enviando) return;
         const { itens, indices } = itensDasLinhas(paraEnvio(), ano);
-        if (!itens.length) return;
+        if (!itens.length) { if (linhas.some((l) => l.estado === 'GRAVADA')) finalizar(); return; }
         enviando = true; falhaRede = false; travar(true); atualizarBotao();
         ui.montar(msgs, ui.carregando('Enviando… pode levar alguns segundos.'));
         const informante = montarInformante();
-        const assinatura = JSON.stringify({ informante, itens });
-        if (!ENVIOS[ano] || ENVIOS[ano].assinatura !== assinatura) ENVIOS[ano] = { id: novoIdEnvio(), assinatura };
-        const sub = montarSubmissao('REGISTRAR', ENVIOS[ano].id, informante, { itens });
-        let res;
-        try {
-          res = await C.api.enviar(sub);
-        } catch (e) {
-          falhaRede = true; livre();
-          ui.montar(msgs, ui.erro(TEXTO_SEM_CONEXAO));
-          return;
+        let reenvio = false;
+        // O backend aceita no máximo 50 itens por envio: lotes em sequência, cada um com seu idEnvio (estável nas retentativas).
+        const lotes = dividirEmLotes(itens, indices, 50);
+        for (let k = 0; k < lotes.length; k++) {
+          const lote = lotes[k];
+          const assinatura = JSON.stringify({ informante, itens: lote.itens });
+          const sub = montarSubmissao('REGISTRAR', idParaLote(assinatura), informante, { itens: lote.itens });
+          let res;
+          try {
+            res = await C.api.enviar(sub);
+          } catch (e) {
+            falhaRede = true; livre();
+            ui.montar(msgs, ui.erro(TEXTO_SEM_CONEXAO));
+            return;
+          }
+          delete ENVIOS[ano][assinatura]; // depois de uma resposta, reenviar é um novo envio lógico
+          if (!res || res.ok === false) {
+            livre();
+            ui.montar(msgs, ui.el('div', { class: 'pilha' }, ((res && res.erros && res.erros.length) ? res.erros : ['Não foi possível gravar. Confira os dados e tente de novo.']).map((m) => ui.erro(m))));
+            desenharLinhas(); pintarContinuaram();
+            return;
+          }
+          if (envioJaRecebido(res, lote.itens.length)) {
+            // Resposta perdida num envio anterior: o servidor já tinha gravado este lote.
+            reenvio = true;
+            const ok = { ok: true, itens: lote.itens.map(() => ({ ok: true })) };
+            linhas = aplicarResultado(linhas, lote.indices, ok);
+          } else {
+            linhas = aplicarResultado(linhas, lote.indices, res);
+            C.local.set(chaveAcumulo(ano), somar(C.local.get(chaveAcumulo(ano)), estadoSucesso(res, lote.itens.length)));
+          }
+          salvar();
         }
-        delete ENVIOS[ano]; // reenvio depois de uma resposta é um novo envio lógico (o servidor é idempotente por idEnvio)
-        if (!res || res.ok === false) {
-          livre();
-          ui.montar(msgs, ui.el('div', { class: 'pilha' }, ((res && res.erros && res.erros.length) ? res.erros : ['Não foi possível gravar. Confira os dados e tente de novo.']).map((m) => ui.erro(m))));
-          return;
-        }
-        linhas = aplicarResultado(linhas, indices, res);
-        salvar();
-        const acumulado = somar(C.local.get(chaveAcumulo(ano)), estadoSucesso(res, itens.length));
-        C.local.set(chaveAcumulo(ano), acumulado);
         const faltam = itensDasLinhas(linhas, ano).itens.length;
-        if (faltam === 0) {
-          C.local.remover(chaveRascunho(ano)); C.local.remover(chaveAcumulo(ano));
-          C.local.set('cinf.sucesso', Object.assign({}, acumulado, { proximo: ano < d.anoAtual ? '#colegas/' + (ano + 1) : '#inicio' }));
-          if (vigente()) C.ir('#sucesso');
-          return;
-        }
+        if (faltam === 0 && !reenvio) { finalizar(); return; }
         if (!vigente()) return;
         livre();
         desenharLinhas();
         pintarContinuaram();
         const n = linhas.filter((l) => l.estado === 'GRAVADA').length;
-        ui.montar(msgs, ui.erro((n ? n + (n === 1 ? ' nome gravado. ' : ' nomes gravados. ') : '') + faltam + (faltam === 1 ? ' linha precisa' : ' linhas precisam') + ' de correção — veja as marcadas.'));
+        const avisoReenvio = reenvio ? ui.aviso('Este envio já tinha sido recebido; confira no quadro se tudo apareceu.') : null;
+        if (faltam === 0) { ui.montar(msgs, ui.el('div', { class: 'pilha' }, [avisoReenvio])); return; }
+        ui.montar(msgs, ui.el('div', { class: 'pilha' }, [avisoReenvio, ui.erro((n ? n + (n === 1 ? ' nome gravado. ' : ' nomes gravados. ') : '') + faltam + (faltam === 1 ? ' linha precisa' : ' linhas precisam') + ' de correção — veja as marcadas.')]));
         const primeira = listaEl.querySelector('[aria-invalid="true"]');
         if (primeira) primeira.focus();
       }

@@ -72,3 +72,21 @@ test('periodos_absurdos_nao_travam', () => {
   assert.deepEqual(f.itensDoAutocadastro([P(1.5, 2000)], {}, eu, 2026), []);
   assert.ok(Date.now() - t0 < 500);
 });
+test('dividirEmLotes_50', () => {
+  const itens = Array.from({ length: 60 }, (_, i) => ({ i })); const idx = itens.map((_, i) => i * 2);
+  const l = f.dividirEmLotes(itens, idx, 50);
+  assert.equal(l.length, 2); assert.equal(l[0].itens.length, 50); assert.equal(l[1].itens.length, 10);
+  assert.equal(l[1].indices[0], 100); assert.deepEqual(f.dividirEmLotes([], [], 50), []);
+});
+test('envioJaRecebido_replay', () => {
+  assert.equal(f.envioJaRecebido({ ok: true, itens: [] }, 3), true);
+  assert.equal(f.envioJaRecebido({ ok: true, itens: [{ ok: true }] }, 1), false);
+  assert.equal(f.envioJaRecebido({ ok: false, itens: [] }, 3), false);
+  assert.equal(f.envioJaRecebido({ ok: true, itens: [] }, 0), false);
+});
+test('chaveJaUsada_ignora_a_propria_linha', () => {
+  const a = { chave: 'm1' }; const b = { chave: null };
+  assert.equal(f.chaveJaUsada([a, b], 'm1', b), true);
+  assert.equal(f.chaveJaUsada([a, b], 'm1', a), false);
+  assert.equal(f.chaveJaUsada([a, b], null, b), false);
+});

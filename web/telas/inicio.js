@@ -1,6 +1,7 @@
 window.TelaInicio = {
   render(raiz) {
     const C = window.CINF;
+    C.local.remover('cinf.retorno'); // voltar ao início cancela um retorno pendente para #colegas
     let anoAbertura = null;
     const contador = ui.el('p', { class: 'registro-barra', role: 'status' }, '▸ CARREGANDO…');
     const aviso = ui.el('div', null);
