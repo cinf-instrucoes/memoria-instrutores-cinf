@@ -5,7 +5,7 @@ const fs = require('node:fs'); const path = require('node:path'); const vm = req
 // (sem `require`/`module`). Aqui os carregamos assim, nas duas ordens de carga.
 const ARQUIVOS = ['core.js', 'periodo.js', 'regras.js', 'quadro.js', 'mensagens.js', 'backend.js'];
 const ORDENS = {
-  navegador: ARQUIVOS,
+  navegador: ARQUIVOS.concat(['fluxo.js']), // fluxo.js só existe no navegador (não vai para o Apps Script)
   'Apps Script (alfabética)': ARQUIVOS.slice().sort()
 };
 const fonte = (nome) => fs.readFileSync(path.join(__dirname, nome), 'utf8');
@@ -44,7 +44,7 @@ Object.keys(ORDENS).forEach((nomeOrdem) => {
 
 test('nenhum nome top-level é declarado em dois arquivos', () => {
   const donos = new Map();
-  ARQUIVOS.concat([CODE_GS]).forEach((nome) => {
+  ARQUIVOS.concat(['fluxo.js', CODE_GS]).forEach((nome) => {
     const re = /^(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)/gm;
     let m;
     while ((m = re.exec(fonte(nome)))) {

@@ -1,0 +1,60 @@
+const test = require('node:test'); const assert = require('node:assert/strict');
+const f = require('./fluxo.js'); // fluxo.js importa core/periodo/quadro no topo, no mesmo padrão de regras.js:
+// if (typeof require === 'function' && typeof module !== 'undefined') { Object.assign(globalThis, require('./core.js'), ...); }
+const P = (chegada, saida, anoPromocao = null) => ({ chegada, saida, postoInicial:'Cap', anoPromocao });
+const eu = { nomeGuerra:'SILVA', turma:1998, chave:null };
+test('periodos_sobrepostos', () => {
+  assert.match(f.validarPeriodos([P(2008,2010), P(2010,2011)], 2026).erros.join(), /sobrepõem em 2010/);
+  assert.deepEqual(f.validarPeriodos([P(2008,2009), P(2012,2012)], 2026).erros, []);
+});
+test('itens_do_autocadastro_com_funcao_por_ano', () => {
+  const it = f.itensDoAutocadastro([P(2008,2010,2009)], { 2010:{ funcoes:['QEMA2'] } }, eu);
+  assert.deepEqual(it.map(i => [i.ano, i.postos.join('/'), i.funcoes[0]]),
+    [[2008,'Cap','INSTRUTOR'],[2009,'Cap/Maj','INSTRUTOR'],[2010,'Maj','QEMA2']]);
+  assert.equal(it[0].nomeGuerra, 'SILVA'); assert.equal(it[0].turma, 1998);
+});
+test('linhas_ignoram_vazias_e_gravadas_e_resultado_por_linha', () => {
+  const linhas = [{ nomeGuerra:'LIMA', posto:'Cap', funcao:'INSTRUTOR', turma:null, chave:null },
+    { nomeGuerra:'  ', posto:'Cap', funcao:'INSTRUTOR', turma:null, chave:null },
+    { nomeGuerra:'ROCHA', posto:'Maj', funcao:'INSTRUTOR', turma:null, chave:null, estado:'GRAVADA' },
+    { nomeGuerra:'COSTA', posto:'Cap', funcao:'INSTRUTOR', turma:1960, chave:null }];
+  const { itens, indices } = f.itensDasLinhas(linhas, 2009);
+  assert.deepEqual(indices, [0, 3]); assert.equal(itens[0].ano, 2009);
+  const r = f.aplicarResultado(linhas, indices, { itens:[{indice:0, ok:true, erros:[]}, {indice:1, ok:false, erros:['Turma inválida']}] });
+  assert.equal(r[0].estado, 'GRAVADA'); assert.equal(r[3].estado, 'ERRO'); assert.equal(r[3].erro, 'Turma inválida');
+  assert.equal(linhas[0].estado, undefined); // não altera a entrada
+});
+test('identidade_existente', () => {
+  const pub = { militares:[{ chave:'m1', nomeGuerra:'SILVA', turma:1998 }],
+    passagens:[{ chave:'m1', ano:2009, postos:['Cap'], funcoes:['INSTRUTOR'], status:'CONFIRMADO' }] };
+  assert.deepEqual(f.identidadeExistente('Silva', 1998, pub).anos, [2009]);
+  assert.equal(f.identidadeExistente('Silva', 1999, pub), null);
+});
+test('sucesso_marca_avisado', () => {
+  const e = f.estadoSucesso({ itens:[{ok:true},{ok:true}], avisar:[{rotulo:'Cap LIMA', token:'t1'},{rotulo:'Maj COSTA', token:'t2'}] }, 2);
+  assert.equal(e.gravados, 2); assert.equal(e.aConfirmar, 2);
+  const m = f.marcarAvisado(e, 't1');
+  assert.deepEqual(m.avisar.map(a => a.avisado), [true, false]); assert.equal(e.avisar[0].avisado, false);
+});
+test('decisoes_confirmacao', () => {
+  assert.deepEqual(f.decisoesConfirmacao({ p1:'CERTO', p2:'NAO_FUI', p3:{ postos:['Maj'], funcoes:['INSTRUTOR'] } }), [
+    { passagemId:'p1', aceita:true }, { passagemId:'p2', aceita:false },
+    { passagemId:'p3', aceita:true, postos:['Maj'], funcoes:['INSTRUTOR'] }]);
+});
+test('retentativa_mantem_idEnvio', async () => {
+  const vistos = []; let n = 0; const sub = { idEnvio: f.novoIdEnvio() };
+  const r = await f.comRetentativa(() => { vistos.push(sub.idEnvio); return ++n < 3 ? Promise.reject(new Error('rede')) : Promise.resolve('ok'); }, [1,1,1], () => Promise.resolve());
+  assert.equal(r, 'ok'); assert.equal(new Set(vistos).size, 1); assert.equal(vistos.length, 3);
+});
+test('retentativa_desiste_apos_3', async () => {
+  let n = 0; const esperas = [];
+  await assert.rejects(f.comRetentativa(() => { n++; return Promise.reject(new Error('rede')); }, [1000,3000,9000], (ms) => { esperas.push(ms); return Promise.resolve(); }), /rede/);
+  assert.equal(n, 4); assert.deepEqual(esperas, [1000,3000,9000]);
+});
+test('armazenamento_tolera_storage_quebrado', () => {
+  const quebrado = { getItem(){ throw new Error('x'); }, setItem(){ throw new Error('x'); }, removeItem(){ throw new Error('x'); } };
+  const a = f.criarArmazenamento(quebrado);
+  assert.equal(a.get('k'), null); assert.doesNotThrow(() => a.set('k', {a:1})); assert.doesNotThrow(() => a.remover('k'));
+  const mem = {}; const ok = f.criarArmazenamento({ getItem:k => k in mem ? mem[k] : null, setItem:(k,v) => { mem[k] = v; }, removeItem:k => { delete mem[k]; } });
+  ok.set('k', {a:1}); assert.deepEqual(ok.get('k'), {a:1});
+});
