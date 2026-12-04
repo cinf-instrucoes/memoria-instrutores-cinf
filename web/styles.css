@@ -192,3 +192,10 @@ button, input, select { font: inherit; color: inherit; }
 /* Fonte ampliada: nada pode empurrar a largura da tela. */
 .conteudo > *, .ficha > *, .linha > :not(.linha-rotulo) { min-width: 0; }
 .selo, .titulo, .botao, .linha-valor, .rodape, .msg, .campo-nota, .escolha-desc { overflow-wrap: anywhere; }
+
+/* ---------- autocadastro ---------- */
+.pilha { display: flex; flex-direction: column; gap: .75rem; }
+.compacta .ficha { padding: .5rem .75rem; gap: .25rem; }
+.compacta .mono { font-size: .9375rem; }
+.ok-linha { font-weight: 700; color: var(--ok); }
+.frase-revisao { font-weight: 700; border-left: 4px solid var(--ouro); padding-left: .75rem; overflow-wrap: anywhere; }
