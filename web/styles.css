@@ -168,7 +168,7 @@ button, input, select { font: inherit; color: inherit; }
   color: var(--ouro-texto); min-width: 6.5rem;
 }
 .linha-destaque { border-left: 4px solid var(--ouro); padding-left: .75rem; }
-.linha-valor { font-family: var(--mono); font-size: 1rem; flex: 1; min-width: 0; }
+.linha-valor { font-family: var(--mono); font-size: 1rem; flex: 1 1 9rem; min-width: 0; }
 .divisor {
   font-size: .8125rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em;
   color: var(--tinta-2); border-bottom: 1px solid var(--borda); padding-bottom: .125rem; margin-top: .25rem;
@@ -190,5 +190,5 @@ button, input, select { font: inherit; color: inherit; }
 }
 
 /* Fonte ampliada: nada pode empurrar a largura da tela. */
-.conteudo > *, .ficha > *, .linha > * { min-width: 0; }
-.selo, .titulo, .botao, .linha-valor { overflow-wrap: anywhere; }
+.conteudo > *, .ficha > *, .linha > :not(.linha-rotulo) { min-width: 0; }
+.selo, .titulo, .botao, .linha-valor, .rodape, .msg, .campo-nota, .escolha-desc { overflow-wrap: anywhere; }
