@@ -260,12 +260,17 @@ function prepararPlanilha() {
     a.setFrozenRows(1);
     a.getRange(2, 1, a.getMaxRows() - 1, a.getMaxColumns()).setNumberFormat('@');
   });
-  SpreadsheetApp.getUi().alert(faltando.length ? 'Colunas faltando: ' + faltando.join(', ') : 'Planilha pronta.');
+  mostrar_(faltando.length ? 'Colunas faltando: ' + faltando.join(', ') : 'Planilha pronta.');
+}
+
+// Alerta na planilha quando há interface; rodando pelo editor (sem UI), vai para o registro de execução.
+function mostrar_(msg) {
+  try { SpreadsheetApp.getUi().alert(msg); } catch (e) { Logger.log(msg); }
 }
 
 // Só o dono da planilha (cinf.instrucoes@gmail.com) instala o gatilho: ele roda com a conta de quem instala.
 function instalarGatilhoBackup() {
-  const ui = SpreadsheetApp.getUi();
+  const ui = { alert: mostrar_ };
   const dono = SpreadsheetApp.getActiveSpreadsheet().getOwner();
   const emailDono = dono ? String(dono.getEmail() || '').toLowerCase() : '';
   const efetivo = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
