@@ -2,6 +2,12 @@
 // Lógica de tela pura (sem DOM). Só roda no navegador e em Node; não vai para o Apps Script.
 if (typeof require === 'function' && typeof module !== 'undefined') { Object.assign(globalThis, require('./core.js'), require('./periodo.js'), require('./quadro.js')); }
 
+// Período com inteiros dentro dos limites: protege os laços de ano contra valores absurdos.
+function periodoLimitado(p, anoAtual) {
+  return Number.isInteger(p.chegada) && Number.isInteger(p.saida) &&
+    p.chegada >= CONFIG.ANO_INICIAL && p.saida <= anoAtual && p.chegada <= p.saida;
+}
+
 function validarPeriodos(periodos, anoAtual) {
   const erros = [];
   const avisos = [];
@@ -11,6 +17,7 @@ function validarPeriodos(periodos, anoAtual) {
     const r = validarPeriodo(Object.assign({ funcao: 'INSTRUTOR' }, p), anoAtual);
     r.erros.forEach((e) => { if (erros.indexOf(e) < 0) erros.push(e); });
     r.avisos.forEach((a) => { if (avisos.indexOf(a) < 0) avisos.push(a); });
+    if (!periodoLimitado(p, anoAtual)) return;
     for (let a = p.chegada; a <= p.saida; a++) {
       if (vistos.has(a)) repetidos.add(a); else vistos.add(a);
     }
@@ -21,9 +28,11 @@ function validarPeriodos(periodos, anoAtual) {
   return { erros, avisos };
 }
 
-function itensDoAutocadastro(periodos, funcoesPorAno, eu) {
+function itensDoAutocadastro(periodos, funcoesPorAno, eu, anoAtual) {
+  const limite = anoAtual === undefined ? new Date().getFullYear() : anoAtual;
   const porAno = new Map();
   periodos.forEach((p) => {
+    if (!periodoLimitado(p, limite)) return;
     periodoParaAnos(Object.assign({ funcao: 'INSTRUTOR' }, p)).forEach((a) => { porAno.set(a.ano, a); });
   });
   return Array.from(porAno.keys()).sort((a, b) => a - b).map((ano) => {

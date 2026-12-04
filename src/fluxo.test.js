@@ -20,6 +20,9 @@ test('linhas_ignoram_vazias_e_gravadas_e_resultado_por_linha', () => {
     { nomeGuerra:'COSTA', posto:'Cap', funcao:'INSTRUTOR', turma:1960, chave:null }];
   const { itens, indices } = f.itensDasLinhas(linhas, 2009);
   assert.deepEqual(indices, [0, 3]); assert.equal(itens[0].ano, 2009);
+  assert.deepEqual(itens[0], { nomeGuerra:'LIMA', turma:null, ano:2009, postos:['Cap'], funcoes:['INSTRUTOR'] });
+  assert.deepEqual(itens[1], { nomeGuerra:'COSTA', turma:1960, ano:2009, postos:['Cap'], funcoes:['INSTRUTOR'] });
+  assert.equal(f.itensDasLinhas([{ ...linhas[0], chave:'m9' }], 2009).itens[0].chave, 'm9');
   const r = f.aplicarResultado(linhas, indices, { itens:[{indice:0, ok:true, erros:[]}, {indice:1, ok:false, erros:['Turma inválida']}] });
   assert.equal(r[0].estado, 'GRAVADA'); assert.equal(r[3].estado, 'ERRO'); assert.equal(r[3].erro, 'Turma inválida');
   assert.equal(linhas[0].estado, undefined); // não altera a entrada
@@ -48,7 +51,7 @@ test('retentativa_mantem_idEnvio', async () => {
 });
 test('retentativa_desiste_apos_3', async () => {
   let n = 0; const esperas = [];
-  await assert.rejects(f.comRetentativa(() => { n++; return Promise.reject(new Error('rede')); }, [1000,3000,9000], (ms) => { esperas.push(ms); return Promise.resolve(); }), /rede/);
+  await assert.rejects(f.comRetentativa(() => { n++; return Promise.reject(new Error('e' + n)); }, [1000,3000,9000], (ms) => { esperas.push(ms); return Promise.resolve(); }), { message: 'e4' });
   assert.equal(n, 4); assert.deepEqual(esperas, [1000,3000,9000]);
 });
 test('armazenamento_tolera_storage_quebrado', () => {
@@ -57,4 +60,15 @@ test('armazenamento_tolera_storage_quebrado', () => {
   assert.equal(a.get('k'), null); assert.doesNotThrow(() => a.set('k', {a:1})); assert.doesNotThrow(() => a.remover('k'));
   const mem = {}; const ok = f.criarArmazenamento({ getItem:k => k in mem ? mem[k] : null, setItem:(k,v) => { mem[k] = v; }, removeItem:k => { delete mem[k]; } });
   ok.set('k', {a:1}); assert.deepEqual(ok.get('k'), {a:1});
+});
+test('periodos_absurdos_nao_travam', () => {
+  const t0 = Date.now();
+  [1e12, Infinity, 99999999].forEach((saida) => {
+    const r = f.validarPeriodos([P(2008, saida), P(2008, saida)], 2026);
+    assert.ok(r.erros.length > 0);
+    assert.ok(!r.erros.some(e => /sobrepõem/.test(e)));
+    assert.deepEqual(f.itensDoAutocadastro([P(2008, saida)], {}, eu, 2026), []);
+  });
+  assert.deepEqual(f.itensDoAutocadastro([P(1.5, 2000)], {}, eu, 2026), []);
+  assert.ok(Date.now() - t0 < 500);
 });
