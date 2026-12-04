@@ -1,0 +1,341 @@
+// Lembrar colegas (#colegas/<ano>): linhas rápidas, "continuaram?", colar lista e envio em lote por ano.
+(function () {
+  const C = window.CINF;
+  const TEXTO_SEM_CONEXAO = 'Sem conexão. Seus dados estão guardados neste aparelho — toque para tentar de novo.';
+  const ENVIOS = {}; // ano -> { id, assinatura }: um idEnvio por envio lógico, vive enquanto a página estiver aberta
+
+  const chaveRascunho = (ano) => 'cinf.rascunho.colegas.' + ano;
+  const chaveAcumulo = (ano) => 'cinf.colegas.acumulo.' + ano;
+
+  // Soma o resultado de mais um lote ao que já foi gravado antes (falha parcial seguida de reenvio).
+  function somar(anterior, novo) {
+    if (!anterior) return novo;
+    const vistos = new Set();
+    const avisar = anterior.avisar.concat(novo.avisar).filter((a) => { if (vistos.has(a.token)) return false; vistos.add(a.token); return true; });
+    // Nomes reenviados depois de um erro contam uma vez só em `enviados`.
+    return { gravados: anterior.gravados + novo.gravados, enviados: anterior.gravados + novo.enviados, aConfirmar: avisar.length, avisar };
+  }
+
+  function montarInformante() {
+    const inf = C.informante() || {};
+    const ids = C.local.get('cinf.identidades');
+    return {
+      modo: inf.modo || (inf.chave ? 'PROPRIO' : 'PARA_OUTRO'), nomeGuerra: inf.nomeGuerra,
+      turma: inf.turma === null || inf.turma === undefined ? null : Number(inf.turma),
+      whatsapp: inf.whatsapp, chave: inf.chave || null,
+      identidadesNoAparelho: Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : []
+    };
+  }
+
+  // Troca os filhos de um contêiner por zero ou mais nós (contêiner vazio some via CSS :empty).
+  function pintar(c, filhos) {
+    while (c.firstChild) c.removeChild(c.firstChild);
+    [].concat(filhos).forEach((f) => { if (f) c.appendChild(f); });
+  }
+
+  window.TelaColegas = {
+    render(raiz, params) {
+      const inf = C.informante();
+      if (!inf || typeof inf !== 'object' || !inf.whatsapp) {
+        // Sem identificação neste aparelho: identifica primeiro e volta (o autocadastro usa cinf.retorno ao concluir).
+        C.local.set('cinf.retorno', params.ano ? '#colegas/' + params.ano : '#colegas');
+        C.ir('#identificacao');
+        return;
+      }
+      C.local.remover('cinf.retorno');
+
+      const R = window.RegistroRascunho;
+      const ancora = location.hash;
+      let d = null;
+      let ano = null;
+      let linhas = [];
+      let quadro = null;
+      let postoPadrao = 'Cap';
+      let enviando = false;
+      let falhaRede = false;
+      const abertos = { funcao: new WeakSet(), turma: new WeakSet() };
+      let listaEl = null;
+      let continuaramEl = null;
+      let colarEl = null;
+      let msgs = null;
+      let btn = null;
+      let entradas = [];
+
+      const vigente = () => location.hash === ancora;
+      const militar = (chave) => (d.publico ? d.publico.militares.find((m) => m.chave === chave) : null);
+      const novaLinha = (extra) => Object.assign({ nomeGuerra: '', posto: postoPadrao, funcao: 'INSTRUTOR', turma: null, chave: null }, extra);
+      const vazia = (l) => !String(l.nomeGuerra).trim() && l.estado !== 'GRAVADA';
+
+      function carregarLinhas() {
+        const v = C.local.get(chaveRascunho(ano));
+        if (!Array.isArray(v)) return [];
+        return v.filter((x) => x && typeof x === 'object').map((x) => {
+          const l = novaLinha({
+            nomeGuerra: typeof x.nomeGuerra === 'string' ? x.nomeGuerra : '',
+            posto: POSTOS.includes(x.posto) ? x.posto : postoPadrao,
+            funcao: FUNCOES[x.funcao] ? x.funcao : 'INSTRUTOR',
+            turma: Number.isInteger(x.turma) ? x.turma : null,
+            chave: x.chave !== null && x.chave !== undefined && x.chave !== '' ? x.chave : null
+          });
+          if (typeof x.funcaoOutra === 'string') l.funcaoOutra = x.funcaoOutra;
+          if (x.estado === 'GRAVADA' || x.estado === 'ERRO') l.estado = x.estado;
+          if (typeof x.erro === 'string') l.erro = x.erro;
+          return l;
+        });
+      }
+      function salvar() {
+        if (linhas.every(vazia)) C.local.remover(chaveRascunho(ano)); else C.local.set(chaveRascunho(ano), linhas);
+      }
+      function garantirLinhaVazia() {
+        if (!linhas.length || !vazia(linhas[linhas.length - 1])) linhas.push(novaLinha());
+      }
+      function tirarVazias() { linhas = linhas.filter((l) => !vazia(l)); }
+
+      function atualizarBotao() {
+        const n = itensDasLinhas(linhas, ano).itens.length;
+        btn.disabled = enviando || n === 0;
+        btn.textContent = enviando ? 'Enviando…' : (falhaRede ? 'Tentar de novo' : (n === 0 ? 'Enviar nomes' : 'Enviar ' + n + (n === 1 ? ' nome' : ' nomes')));
+      }
+      function mudou() { falhaRede = false; salvar(); atualizarBotao(); }
+
+      function opcoesTurma() {
+        const op = [{ valor: '', rotulo: 'Não sei' }];
+        for (let a = ano - CONFIG.ANOS_MIN_APOS_TURMA; a >= CONFIG.TURMA_MIN; a--) {
+          const t = (d.turmas || []).find((x) => x.ano === a);
+          op.push({ valor: a, rotulo: t ? a + ' — Turma ' + t.nome : String(a) });
+        }
+        return op;
+      }
+
+      // ---------- uma linha ----------
+      function linhaEl(l, i) {
+        const numero = ui.el('span', { class: 'mono registro-barra' }, 'Nº ' + String(i + 1).padStart(2, '0'));
+        if (l.estado === 'GRAVADA') {
+          return { no: ui.el('section', { class: 'ficha linha-colega linha-gravada' },
+            ui.el('div', { class: 'linha-cabeca' }, numero, ui.el('span', { class: 'ok-linha' }, '✓ GRAVADO')),
+            ui.el('p', { class: 'mono' }, rotulo([l.posto], normalizarNomeGuerra(l.nomeGuerra), l.turma))) };
+        }
+        const sug = ui.el('div', { class: 'sugestoes' });
+        const vinculo = ui.el('div', null);
+        const extras = ui.el('div', { class: 'pilha' });
+        const nome = ui.campo({
+          id: 'colega-nome-' + i, rotulo: 'Nome de guerra', tipo: 'text', valor: l.nomeGuerra, erro: l.estado === 'ERRO' ? (l.erro || 'Não foi possível gravar') : null,
+          onInput: (v) => {
+            l.nomeGuerra = v;
+            if (l.chave) { l.chave = null; l.turma = null; pintarVinculo(); pintarExtras(); }
+            delete l.estado; delete l.erro;
+            mudou();
+            pintarSugestoes();
+          },
+          onEnter: () => {
+            if (i + 1 < linhas.length) { const p = entradas[i + 1]; if (p) p.focus(); return; }
+            if (!vazia(l)) { garantirLinhaVazia(); salvar(); desenharLinhas(linhas.length - 1); atualizarBotao(); }
+          }
+        });
+        nome.entrada.setAttribute('aria-label', 'Nome de guerra, linha ' + (i + 1));
+
+        function pintarSugestoes() {
+          const v = String(l.nomeGuerra).trim();
+          const achados = !l.chave && d.publico && v.length >= 2 ? sugerirParaAno(v, ano, d.publico) : [];
+          pintar(sug, achados.map((s) => ui.botao(s.rotulo + ' · ' + s.anos.join(', '), () => {
+            const m = militar(s.chave);
+            l.chave = s.chave;
+            if (m) { l.nomeGuerra = m.nomeGuerra; l.turma = m.turma; }
+            delete l.estado; delete l.erro;
+            nome.entrada.value = l.nomeGuerra;
+            mudou(); pintarSugestoes(); pintarVinculo(); pintarExtras();
+            nome.entrada.focus();
+          }, { tipo: 'sugestao' })));
+        }
+        function pintarVinculo() {
+          pintar(vinculo, l.chave ? ui.el('p', { class: 'campo-nota' }, '▸ Já está no registro (T ' + (l.turma === null ? '?' : l.turma) + ').') : null);
+        }
+        function pintarExtras() {
+          const f = [];
+          const funcaoAberta = abertos.funcao.has(l) || l.funcao !== 'INSTRUTOR';
+          f.push(ui.el('div', { class: 'resumo-linha' }, ui.el('span', null, 'Função: ', ui.el('strong', null, FUNCOES[l.funcao] || l.funcao)),
+            funcaoAberta ? null : miniBotao('mudar ›', () => { abertos.funcao.add(l); pintarExtras(); })));
+          if (funcaoAberta) {
+            f.push(ui.escolhas(Object.keys(FUNCOES).map((k) => ({ valor: k, rotulo: FUNCOES[k] })), [l.funcao], (v) => { l.funcao = v[0]; mudou(); pintarExtras(); }));
+            if (l.funcao === 'OUTRA') {
+              f.push(ui.campo({ id: 'colega-outra-' + i, rotulo: 'Qual função?', tipo: 'text', valor: l.funcaoOutra || '', onInput: (v) => { l.funcaoOutra = v; mudou(); } }));
+            }
+          }
+          const turmaAberta = !l.chave && abertos.turma.has(l);
+          f.push(ui.el('div', { class: 'resumo-linha' }, ui.el('span', null, 'Turma: ', ui.el('strong', null, l.turma === null ? 'Não sei' : String(l.turma))),
+            l.chave || turmaAberta ? null : miniBotao(l.turma === null ? 'informar ›' : 'mudar ›', () => { abertos.turma.add(l); pintarExtras(); })));
+          if (turmaAberta) {
+            f.push(ui.campo({
+              id: 'colega-turma-' + i, rotulo: 'Ano em que foi declarado Aspirante', tipo: 'select', opcoes: opcoesTurma(), valor: l.turma === null ? '' : l.turma,
+              onInput: (v) => { l.turma = v === '' ? null : Number(v); mudou(); pintarExtras(); }
+            }));
+          }
+          ui.montar(extras, ui.el('div', { class: 'pilha' }, f));
+        }
+
+        const posto = ui.el('div', { class: 'campo posto-grade' }, ui.el('span', { class: 'rotulo-mini' }, 'Posto'),
+          ui.escolhas(POSTOS.map((p) => ({ valor: p, rotulo: p })), [l.posto], (v) => { l.posto = v[0]; mudou(); }));
+        pintarSugestoes(); pintarVinculo(); pintarExtras();
+        const no = ui.el('section', { class: 'ficha linha-colega' + (l.estado === 'ERRO' ? ' linha-erro' : '') },
+          ui.el('div', { class: 'linha-cabeca' }, numero, miniBotao('Remover', () => {
+            linhas.splice(i, 1); garantirLinhaVazia(); salvar(); desenharLinhas(); pintarContinuaram(); atualizarBotao();
+          })),
+          nome, sug, vinculo, posto, extras);
+        return { no, entrada: nome.entrada };
+      }
+      function miniBotao(texto, fn) {
+        const b = ui.botao(texto, fn, { tipo: 'secundario' });
+        b.classList.add('botao-mini');
+        return b;
+      }
+
+      function desenharLinhas(foco) {
+        const itens = linhas.map((l, i) => linhaEl(l, i));
+        entradas = itens.map((x) => x.entrada || null);
+        ui.montar(listaEl, ui.el('div', { class: 'pilha' }, itens.map((x) => x.no)));
+        if (foco !== undefined && entradas[foco]) entradas[foco].focus();
+      }
+
+      // ---------- "continuaram?" ----------
+      function pintarContinuaram() {
+        const lista = d.publico ? continuaram(ano, d.publico) : [];
+        if (!lista.length) { pintar(continuaramEl, null); return; }
+        const marcadas = lista.filter((x) => linhas.some((l) => l.chave === x.chave && l.estado !== 'GRAVADA')).map((x) => x.chave);
+        pintar(continuaramEl, ui.ficha('Estes estavam em ' + (ano - 1) + '. Continuaram em ' + ano + '?', [
+          ui.escolhas(lista.map((x) => ({ valor: x.chave, rotulo: x.rotulo })), marcadas, (sel) => {
+            tirarVazias();
+            lista.forEach((x) => {
+              const tem = linhas.findIndex((l) => l.chave === x.chave && l.estado !== 'GRAVADA');
+              if (sel.includes(x.chave) && tem < 0) {
+                const m = militar(x.chave);
+                linhas.push(novaLinha({ chave: x.chave, nomeGuerra: m ? m.nomeGuerra : '', turma: m ? m.turma : null, posto: x.postos[x.postos.length - 1] || postoPadrao }));
+              } else if (!sel.includes(x.chave) && tem >= 0) {
+                linhas.splice(tem, 1);
+              }
+            });
+            garantirLinhaVazia(); salvar(); desenharLinhas(); atualizarBotao();
+          }, { multi: true })
+        ]));
+      }
+
+      // ---------- colar lista ----------
+      function abrirColar() {
+        if (colarEl.firstChild) { pintar(colarEl, null); return; }
+        const area = ui.el('textarea', { id: 'colar-texto', rows: '4', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+        const aviso = ui.el('div', null);
+        pintar(colarEl, ui.ficha('Colar lista', [
+          ui.el('div', { class: 'campo area' }, ui.el('label', { for: 'colar-texto' }, 'Nomes separados por vírgula, ponto e vírgula ou linha'), area,
+            ui.el('p', { class: 'campo-nota' }, 'Pode incluir o posto: Cap Silva, Maj. Costa; TC Lima e Silva')),
+          aviso,
+          ui.botao('Gerar linhas', () => {
+            const achados = separarLista(area.value);
+            if (!achados.length) { ui.montar(aviso, ui.aviso('Nenhum nome encontrado no texto.')); return; }
+            tirarVazias();
+            achados.forEach((a) => linhas.push(novaLinha({ nomeGuerra: a.nomeGuerra, posto: a.posto || postoPadrao })));
+            garantirLinhaVazia(); salvar();
+            pintar(colarEl, null);
+            desenharLinhas(); pintarContinuaram(); atualizarBotao();
+          }, { tipo: 'secundario' })
+        ]));
+        area.focus();
+      }
+
+      // ---------- envio ----------
+      function paraEnvio() {
+        return linhas.map((l) => ({
+          nomeGuerra: normalizarNomeGuerra(l.nomeGuerra), posto: l.posto, funcao: l.funcao,
+          funcaoOutra: l.funcao === 'OUTRA' ? String(l.funcaoOutra || '').trim() : undefined,
+          turma: l.turma === null ? null : Number(l.turma), chave: l.chave || undefined, estado: l.estado
+        }));
+      }
+      function travar(sim) {
+        [listaEl, continuaramEl, colarEl].forEach((e) => { if (sim) e.setAttribute('inert', ''); else e.removeAttribute('inert'); });
+      }
+      function livre() { enviando = false; travar(false); atualizarBotao(); }
+
+      async function enviar() {
+        if (enviando) return;
+        const { itens, indices } = itensDasLinhas(paraEnvio(), ano);
+        if (!itens.length) return;
+        enviando = true; falhaRede = false; travar(true); atualizarBotao();
+        ui.montar(msgs, ui.carregando('Enviando… pode levar alguns segundos.'));
+        const informante = montarInformante();
+        const assinatura = JSON.stringify({ informante, itens });
+        if (!ENVIOS[ano] || ENVIOS[ano].assinatura !== assinatura) ENVIOS[ano] = { id: novoIdEnvio(), assinatura };
+        const sub = montarSubmissao('REGISTRAR', ENVIOS[ano].id, informante, { itens });
+        let res;
+        try {
+          res = await C.api.enviar(sub);
+        } catch (e) {
+          falhaRede = true; livre();
+          ui.montar(msgs, ui.erro(TEXTO_SEM_CONEXAO));
+          return;
+        }
+        delete ENVIOS[ano]; // reenvio depois de uma resposta é um novo envio lógico (o servidor é idempotente por idEnvio)
+        if (!res || res.ok === false) {
+          livre();
+          ui.montar(msgs, ui.el('div', { class: 'pilha' }, ((res && res.erros && res.erros.length) ? res.erros : ['Não foi possível gravar. Confira os dados e tente de novo.']).map((m) => ui.erro(m))));
+          return;
+        }
+        linhas = aplicarResultado(linhas, indices, res);
+        salvar();
+        const acumulado = somar(C.local.get(chaveAcumulo(ano)), estadoSucesso(res, itens.length));
+        C.local.set(chaveAcumulo(ano), acumulado);
+        const faltam = itensDasLinhas(linhas, ano).itens.length;
+        if (faltam === 0) {
+          C.local.remover(chaveRascunho(ano)); C.local.remover(chaveAcumulo(ano));
+          C.local.set('cinf.sucesso', Object.assign({}, acumulado, { proximo: ano < d.anoAtual ? '#colegas/' + (ano + 1) : '#inicio' }));
+          if (vigente()) C.ir('#sucesso');
+          return;
+        }
+        if (!vigente()) return;
+        livre();
+        desenharLinhas();
+        pintarContinuaram();
+        const n = linhas.filter((l) => l.estado === 'GRAVADA').length;
+        ui.montar(msgs, ui.erro((n ? n + (n === 1 ? ' nome gravado. ' : ' nomes gravados. ') : '') + faltam + (faltam === 1 ? ' linha precisa' : ' linhas precisam') + ' de correção — veja as marcadas.'));
+        const primeira = listaEl.querySelector('[aria-invalid="true"]');
+        if (primeira) primeira.focus();
+      }
+
+      // ---------- tela ----------
+      function desenhar() {
+        const navegar = (a) => () => C.ir('#colegas/' + a);
+        const nav = ui.el('div', { class: 'nav-ano' },
+          ano - 1 >= CONFIG.ANO_INICIAL ? ui.botao('‹ ' + (ano - 1), navegar(ano - 1), { tipo: 'secundario' }) : null,
+          ano + 1 <= d.anoAtual ? ui.botao((ano + 1) + ' ›', navegar(ano + 1), { tipo: 'secundario' }) : null);
+        listaEl = ui.el('div', null);
+        continuaramEl = ui.el('div', null);
+        colarEl = ui.el('div', null);
+        msgs = ui.el('div', null);
+        btn = ui.botao('Enviar nomes', enviar, { desabilitado: true });
+        const corpo = [
+          ui.ficha(null, [
+            ui.el('div', { class: 'ficha-cabeca' }, ui.el('span', { class: 'ano-grande' }, 'ANO ' + ano)),
+            quadro ? ui.el('p', null, resumoAno(quadro, ano)) : ui.aviso('Sem conexão com o registro: você ainda pode digitar os nomes e enviar.'),
+            nav
+          ]),
+          continuaramEl, listaEl,
+          ui.botao('+ Mais uma linha', () => { tirarVazias(); linhas.push(novaLinha()); salvar(); desenharLinhas(linhas.length - 1); atualizarBotao(); }, { tipo: 'secundario' }),
+          ui.botao('Colar lista', abrirColar, { tipo: 'secundario' }),
+          colarEl
+        ];
+        ui.montar(raiz, ui.tela({ voltar: () => C.ir('#inicio'), titulo: 'Lembrar de colegas', corpo, acao: [msgs, btn] }));
+        desenharLinhas(); pintarContinuaram(); atualizarBotao();
+      }
+
+      ui.montar(raiz, ui.tela({ voltar: () => C.ir('#inicio'), titulo: 'Lembrar de colegas', corpo: [ui.carregando('Carregando o registro…')] }));
+      R.dados().then((dd) => {
+        if (!vigente()) return;
+        d = dd;
+        if (!params.ano || params.ano < CONFIG.ANO_INICIAL || params.ano > d.anoAtual) { C.ir('#colegas/' + d.anoAtual); return; }
+        ano = Number(params.ano);
+        quadro = d.publico ? montarQuadro(d.publico, CONFIG.ANO_INICIAL, d.anoAtual) : null;
+        postoPadrao = d.publico ? postoMaisComum(ano, d.publico) : 'Cap';
+        linhas = carregarLinhas();
+        garantirLinhaVazia();
+        desenhar();
+      });
+    }
+  };
+})();
