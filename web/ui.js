@@ -127,7 +127,7 @@ const ui = (function () {
       o.etapa ? el('span', { class: 'etapa' }, 'ETAPA ' + o.etapa[0] + '/' + o.etapa[1]) : null);
     const conteudo = el('main', { class: 'conteudo' },
       o.voltar ? botao('‹ Voltar', o.voltar, { tipo: 'voltar' }) : null,
-      o.titulo ? el('h1', { class: 'titulo' }, o.titulo) : null,
+      o.titulo ? el('h1', { class: 'titulo', tabindex: '-1' }, o.titulo) : null,
       o.corpo);
     return el('div', { class: 'tela' }, barra, conteudo,
       el('footer', { class: 'rodape' }, RODAPE),
@@ -138,6 +138,13 @@ const ui = (function () {
   function montar(raiz, no) {
     while (raiz.firstChild) raiz.removeChild(raiz.firstChild);
     raiz.appendChild(no);
+    // Troca de tela: o foco vai ao primeiro campo inválido ou, se não houver, ao título.
+    if (raiz.id === 'app') {
+      const alvo = raiz.querySelector('[aria-invalid="true"]');
+      if (alvo) { alvo.focus(); return; }
+      const h = raiz.querySelector('.titulo');
+      if (h) h.focus({ preventScroll: true });
+    }
   }
 
   return { RODAPE, el, tela, botao, escolhas, campo, ficha, selo, erro, aviso, carregando, linha, divisor, lacuna, montar };

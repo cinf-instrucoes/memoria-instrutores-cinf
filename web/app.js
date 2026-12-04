@@ -42,7 +42,27 @@
     }
   };
 
-  C.local = criarArmazenamento(storageOuNull());
+  // localStorage com reserva em memória: sem storage (modo privado, navegador do WhatsApp) os dados
+  // ainda passam entre telas durante a visita. get lê o storage primeiro e depois a memória.
+  const base = criarArmazenamento(storageOuNull());
+  const memoria = new Map();
+  C.local = {
+    get(chave) {
+      const v = base.get(chave);
+      if (v !== null) return v;
+      return memoria.has(chave) ? JSON.parse(memoria.get(chave)) : null;
+    },
+    set(chave, valor) {
+      const txt = JSON.stringify(valor);
+      if (txt === undefined) return;
+      memoria.set(chave, txt);
+      base.set(chave, valor);
+    },
+    remover(chave) { memoria.delete(chave); base.remover(chave); }
+  };
+  // REGRA DE IDENTIDADE (F4/F5): a pessoa está identificada neste aparelho se e só se informante.chave != null.
+  // `modo` NÃO prova identidade. Um envio PARA_OUTRO nunca sobrescreve um registro que já tenha chave;
+  // sem registro anterior ele guarda só os contatos de quem preenche (chave nula).
   const CHAVE_INFORMANTE = 'cinf.informante';
   C.informante = () => C.local.get(CHAVE_INFORMANTE);
   C.salvarInformante = (inf) => C.local.set(CHAVE_INFORMANTE, inf);

@@ -181,8 +181,17 @@ window.TelaAutocadastro = {
       return r.envio.id;
     }
 
+    // Guarda a identidade criada no servidor. Envio PARA_OUTRO nunca sobrescreve um registro que já tem chave.
+    function guardarIdentidade(informante, chaveRes) {
+      const chave = chaveRes || informante.chave || null;
+      const anterior = C.informante();
+      if (informante.modo === 'PARA_OUTRO' && anterior && anterior.chave) return;
+      C.salvarInformante(Object.assign({}, informante, { chave }));
+      if (chave && informante.identidadesNoAparelho.indexOf(chave) < 0) C.local.set('cinf.identidades', informante.identidadesNoAparelho.concat([chave]));
+    }
+
     function passoConfira() {
-      const itens = montarItens();
+      let itens = montarItens();
       const lacunas = lacunasCurtas(itens.map((i) => i.ano));
       const msgs = ui.el('div', null);
       const btn = ui.botao('Está certo, enviar', enviar);
@@ -193,6 +202,7 @@ window.TelaAutocadastro = {
         btn.disabled = true;
         btn.textContent = 'Enviando…';
         ui.montar(msgs, ui.carregando('Enviando… pode levar alguns segundos.'));
+        itens = montarItens();
         const informante = montarInformante();
         const sub = montarSubmissao('REGISTRAR', idEnvioPara(informante, itens), informante, { itens });
         let res;
@@ -203,19 +213,24 @@ window.TelaAutocadastro = {
           ui.montar(msgs, ui.erro(TEXTO_SEM_CONEXAO));
           return;
         }
-        if (!res || res.ok === false) {
+        const itensRes = (res && res.itens) || [];
+        const falhas = itensRes.filter((it) => !it.ok);
+        if (!res || res.ok === false || falhas.length > 0) {
+          if (res && res.informanteChave) {
+            guardarIdentidade(informante, res.informanteChave);
+            if (r.modo === 'PROPRIO') r.eu.chave = res.informanteChave;
+          }
           r.envio = null; gravar();
-          enviando = false; btn.disabled = false; btn.textContent = 'Está certo, enviar';
+          enviando = false; btn.disabled = false;
+          btn.textContent = falhas.length > 0 && res.ok !== false ? 'Reenviar' : 'Está certo, enviar';
           const linhas = ((res && res.erros) || []).slice();
-          ((res && res.itens) || []).forEach((it, k) => {
+          itensRes.forEach((it, k) => {
             if (!it.ok && itens[k]) (it.erros || []).forEach((e) => linhas.push(itens[k].ano + ': ' + e));
           });
           ui.montar(msgs, pilha((linhas.length ? linhas : ['Não foi possível gravar. Confira os dados e tente de novo.']).map((l) => ui.erro(l))));
           return;
         }
-        const chave = res.informanteChave || informante.chave || null;
-        C.salvarInformante(Object.assign({}, informante, { chave }));
-        if (chave && informante.identidadesNoAparelho.indexOf(chave) < 0) C.local.set('cinf.identidades', informante.identidadesNoAparelho.concat([chave]));
+        guardarIdentidade(informante, res.informanteChave);
         R.limpar();
         C.local.set('cinf.sucesso', Object.assign(estadoSucesso(res, itens.length), { proximo: '#colegas/' + itens[0].ano }));
         C.ir('#sucesso');

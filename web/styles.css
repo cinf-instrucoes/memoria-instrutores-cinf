@@ -199,3 +199,4 @@ button, input, select { font: inherit; color: inherit; }
 .compacta .mono { font-size: .9375rem; }
 .ok-linha { font-weight: 700; color: var(--ok); }
 .frase-revisao { font-weight: 700; border-left: 4px solid var(--ouro); padding-left: .75rem; overflow-wrap: anywhere; }
+.titulo:focus { outline: none; }
