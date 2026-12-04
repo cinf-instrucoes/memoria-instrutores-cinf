@@ -30,7 +30,7 @@ body {
     linear-gradient(rgba(31, 42, 28, .03) 1px, transparent 1px),
     linear-gradient(90deg, rgba(31, 42, 28, .03) 1px, transparent 1px);
   background-size: 24px 24px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 h1, h2, p { margin: 0; }
 button, input, select { font: inherit; color: inherit; }
@@ -40,7 +40,7 @@ button, input, select { font: inherit; color: inherit; }
 .tela { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; max-width: 40rem; margin: 0 auto; }
 .barra-topo {
   background: var(--oliva); color: var(--papel);
-  display: flex; justify-content: space-between; align-items: center; gap: .75rem;
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .25rem .75rem;
   padding: .75rem 1rem; min-height: 3rem;
 }
 .marca { font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: .8125rem; line-height: 1.3; }
@@ -115,14 +115,14 @@ button, input, select { font: inherit; color: inherit; }
   background: var(--papel); color: var(--tinta); border-color: var(--tinta-2);
 }
 .botao-escolha:hover { background: #F4F0E4; }
-.botao-escolha[aria-pressed="true"], .botao-escolha[aria-checked="true"] {
+.botao-escolha[aria-checked="true"] {
   background: var(--oliva); color: var(--papel); border-color: var(--ouro);
 }
 .escolha-marca { width: 1.25rem; flex: none; font-weight: 700; }
 .escolha-texto { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .escolha-desc { font-size: .9375rem; }
 .botao-escolha .escolha-desc { color: var(--tinta-2); }
-.botao-escolha[aria-pressed="true"] .escolha-desc, .botao-escolha[aria-checked="true"] .escolha-desc { color: var(--papel); }
+.botao-escolha[aria-checked="true"] .escolha-desc { color: var(--papel); }
 .botao-sugestao {
   min-height: 3rem; justify-content: flex-start; text-align: left;
   background: var(--papel); color: var(--tinta); border-color: var(--tinta-2);
@@ -145,7 +145,7 @@ button, input, select { font: inherit; color: inherit; }
 /* ---------- selos ---------- */
 .selos { display: inline-flex; flex-wrap: wrap; gap: .25rem; vertical-align: middle; }
 .selo {
-  display: inline-block; font-family: var(--mono); font-size: .875rem; line-height: 1.3;
+  display: inline-block; max-width: 100%; font-family: var(--mono); font-size: .875rem; line-height: 1.3;
   padding: .0625rem .5rem; border-radius: 2px; border: 1px solid currentColor; text-transform: lowercase;
 }
 .selo-confirmado { color: var(--ok); background: #E7F1E8; }
@@ -161,7 +161,7 @@ button, input, select { font: inherit; color: inherit; }
 
 /* ---------- quadro como ficha ---------- */
 .ano-grande { font-family: var(--mono); font-size: 2rem; font-weight: 700; line-height: 1.1; letter-spacing: .04em; }
-.ficha-cabeca { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.ficha-cabeca { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; }
 .linha { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; padding: .25rem 0; }
 .linha-rotulo {
   font-size: .8125rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em;
@@ -180,6 +180,15 @@ button, input, select { font: inherit; color: inherit; }
 .lacuna-texto { font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: .9375rem; }
 .vitrine-grupo { display: flex; flex-direction: column; gap: .75rem; }
 
+/* Tela baixa (paisagem, fonte ampliada): a barra de ação deixa de ficar fixa. */
+@media (max-height: 40rem) { .barra-acao { position: static; } }
+
+.acoes-inicio { display: flex; flex-direction: column; gap: .75rem; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+
+/* Fonte ampliada: nada pode empurrar a largura da tela. */
+.conteudo > *, .ficha > *, .linha > * { min-width: 0; }
+.selo, .titulo, .botao, .linha-valor { overflow-wrap: anywhere; }

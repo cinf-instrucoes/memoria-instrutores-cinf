@@ -23,12 +23,12 @@ window.TelaInicio = {
           contador,
           ui.el('p', null, 'Ajude a completar a história do Curso de Infantaria. Leva poucos minutos.')
         ]),
-        aviso
-      ],
-      acao: [
-        ui.botao('Registrar meus anos', () => C.ir('#identificacao')),
-        ui.botao('Lembrar de colegas', abrirColegas),
-        ui.botao('Ver o quadro por ano', () => C.ir('#quadro'))
+        aviso,
+        ui.el('div', { class: 'acoes-inicio' }, [
+          ui.botao('Registrar meus anos', () => C.ir('#identificacao')),
+          ui.botao('Lembrar de colegas', abrirColegas, { tipo: 'secundario' }),
+          ui.botao('Ver o quadro por ano', () => C.ir('#quadro'), { tipo: 'secundario' })
+        ])
       ]
     }));
 

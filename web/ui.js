@@ -54,7 +54,6 @@ const ui = (function () {
       botoes.forEach((x) => {
         const sel = atual.includes(x.valor);
         x.b.setAttribute('aria-checked', sel ? 'true' : 'false');
-        x.b.setAttribute('aria-pressed', sel ? 'true' : 'false');
         x.marca.textContent = sel ? '✓' : '';
       });
     }
