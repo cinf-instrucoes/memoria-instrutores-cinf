@@ -220,3 +220,21 @@ button, input, select { font: inherit; color: inherit; }
 }
 .campo textarea:focus-visible { outline: 3px solid var(--oliva); outline-offset: 2px; }
 .linha-colega > div:empty, .conteudo > div:empty, .barra-acao > div:empty { display: none; }
+
+/* ---------- quadro, confirmação e sucesso ---------- */
+.pessoa { display: flex; flex-direction: column; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid var(--borda); }
+.pessoa-linha { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .75rem; }
+.pessoa-nome { font-family: var(--mono); font-size: 1rem; min-width: 0; overflow-wrap: anywhere; }
+.pessoa-acoes { display: flex; flex-direction: column; gap: .5rem; }
+.ano-pequeno { font-family: var(--mono); font-weight: 700; color: var(--ouro-texto); }
+.botao-principal-claro {
+  min-height: 3rem; background: var(--papel); color: var(--oliva); font-weight: 700; text-decoration: none;
+}
+.botao-principal-claro:hover { background: rgba(63, 75, 43, .1); }
+a.botao { text-decoration: none; }
+a.botao:focus-visible { outline: 3px solid var(--oliva); outline-offset: 2px; }
+.nav-ano .botao { min-height: 3rem; font-size: 1.5rem; }
+.ficha-cabeca .nav-ano { min-width: 8rem; }
+.linha-pessoas { flex-direction: column; align-items: stretch; gap: .25rem; }
+.linha-pessoas .linha-valor { flex: none; width: 100%; }
+.linha-pessoas .pessoa { border-bottom: 0; padding: 0; }
