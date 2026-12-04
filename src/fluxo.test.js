@@ -90,3 +90,9 @@ test('chaveJaUsada_ignora_a_propria_linha', () => {
   assert.equal(f.chaveJaUsada([a, b], 'm1', a), false);
   assert.equal(f.chaveJaUsada([a, b], null, b), false);
 });
+test('informanteDoAparelho_formato_e_modo_derivado', () => {
+  const r = f.informanteDoAparelho({ modo: 'PROPRIO', nomeGuerra: 'EU', turma: '2000', whatsapp: '5511999999999', chave: null }, ['m9', 3]);
+  assert.deepEqual(r, { modo: 'PARA_OUTRO', nomeGuerra: 'EU', turma: 2000, whatsapp: '5511999999999', chave: null, identidadesNoAparelho: ['m9'] });
+  assert.equal(f.informanteDoAparelho({ modo: 'PARA_OUTRO', nomeGuerra: 'EU', turma: null, whatsapp: 'w', chave: 'm1' }, null).modo, 'PROPRIO');
+  assert.deepEqual(Object.keys(f.informanteDoAparelho({}, [])).sort(), ['chave', 'identidadesNoAparelho', 'modo', 'nomeGuerra', 'turma', 'whatsapp']);
+});

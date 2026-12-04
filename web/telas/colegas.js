@@ -17,14 +17,7 @@
   }
 
   function montarInformante() {
-    const inf = C.informante() || {};
-    const ids = C.local.get('cinf.identidades');
-    return {
-      modo: inf.chave ? 'PROPRIO' : 'PARA_OUTRO', // `modo` guardado não prova identidade nomeGuerra: inf.nomeGuerra,
-      turma: inf.turma === null || inf.turma === undefined ? null : Number(inf.turma),
-      whatsapp: inf.whatsapp, chave: inf.chave || null,
-      identidadesNoAparelho: Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : []
-    };
+    return informanteDoAparelho(C.informante(), C.local.get('cinf.identidades'));
   }
 
   // Troca os filhos de um contêiner por zero ou mais nós (contêiner vazio some via CSS :empty).
@@ -60,6 +53,8 @@
       let msgs = null;
       let btn = null;
       let entradas = [];
+      let paineis = []; // repinta as sugestões de cada linha quando os vínculos mudam
+      let finalizando = false;
 
       const vigente = () => location.hash === ancora;
       const militar = (chave) => (d.publico ? d.publico.militares.find((m) => m.chave === chave) : null);
@@ -123,10 +118,10 @@
           id: 'colega-nome-' + i, rotulo: 'Nome de guerra', tipo: 'text', valor: l.nomeGuerra, erro: l.estado === 'ERRO' ? (l.erro || 'Não foi possível gravar') : null,
           onInput: (v) => {
             l.nomeGuerra = v;
-            if (l.chave) { l.chave = null; l.turma = null; pintarVinculo(); pintarExtras(); pintarContinuaram(); }
+            if (l.chave) { l.chave = null; l.turma = null; pintarVinculo(); pintarExtras(); }
             delete l.estado; delete l.erro;
             mudou();
-            pintarSugestoes();
+            repintar();
           },
           onEnter: () => {
             if (i + 1 < linhas.length) { const p = entradas[i + 1]; if (p) p.focus(); return; }
@@ -145,7 +140,7 @@
             if (m) { l.nomeGuerra = m.nomeGuerra; l.turma = m.turma; }
             delete l.estado; delete l.erro;
             nome.entrada.value = l.nomeGuerra;
-            mudou(); pintarSugestoes(); pintarVinculo(); pintarExtras(); pintarContinuaram();
+            mudou(); pintarVinculo(); pintarExtras(); repintar();
             nome.entrada.focus();
           }, { tipo: 'sugestao' })));
         }
@@ -177,7 +172,7 @@
 
         const posto = ui.el('div', { class: 'campo posto-grade' }, ui.el('span', { class: 'rotulo-mini' }, 'Posto'),
           ui.escolhas(POSTOS.map((p) => ({ valor: p, rotulo: p })), [l.posto], (v) => { l.posto = v[0]; mudou(); }));
-        pintarSugestoes(); pintarVinculo(); pintarExtras();
+        paineis.push(pintarSugestoes); pintarSugestoes(); pintarVinculo(); pintarExtras();
         const no = ui.el('section', { class: 'ficha linha-colega' + (l.estado === 'ERRO' ? ' linha-erro' : '') },
           ui.el('div', { class: 'linha-cabeca' }, numero, miniBotao('Remover', () => {
             linhas.splice(i, 1); garantirLinhaVazia(); salvar();
@@ -194,7 +189,10 @@
         return b;
       }
 
+      function repintar() { paineis.forEach((f) => f()); pintarContinuaram(); }
+
       function desenharLinhas(foco) {
+        paineis = [];
         const itens = linhas.map((l, i) => linhaEl(l, i));
         entradas = itens.map((x) => x.entrada || null);
         ui.montar(listaEl, ui.el('div', { class: 'pilha' }, itens.map((x) => x.no)));
@@ -203,7 +201,8 @@
 
       // ---------- "continuaram?" ----------
       function pintarContinuaram() {
-        const lista = d.publico ? continuaram(ano, d.publico) : [];
+        // Quem já está gravado neste ano some da lista (a linha gravada é a prova).
+        const lista = d.publico ? continuaram(ano, d.publico).filter((x) => !linhas.some((l) => l.chave === x.chave && l.estado === 'GRAVADA')) : [];
         if (!lista.length) { pintar(continuaramEl, null); return; }
         const marcadas = lista.filter((x) => linhas.some((l) => l.chave === x.chave && l.estado !== 'GRAVADA')).map((x) => x.chave);
         pintar(continuaramEl, ui.ficha('Estes estavam em ' + (ano - 1) + '. Continuaram em ' + ano + '?', [
@@ -260,6 +259,9 @@
 
       // Conclui o ano: tudo que tinha para enviar está gravado. Limpa rascunho e acúmulo e vai ao sucesso.
       function finalizar() {
+        if (finalizando) return; // toque duplo em Concluir: o segundo não pode sobrescrever cinf.sucesso
+        finalizando = true;
+        if (btn) btn.disabled = true;
         const n = linhas.filter((l) => l.estado === 'GRAVADA').length;
         const acumulado = C.local.get(chaveAcumulo(ano)) || { gravados: n, enviados: n, aConfirmar: 0, avisar: [] };
         C.local.remover(chaveRascunho(ano)); C.local.remover(chaveAcumulo(ano));

@@ -85,6 +85,19 @@ function chaveJaUsada(linhas, chave, exceto) {
   return !!chave && linhas.some((l) => l !== exceto && l.chave === chave);
 }
 
+// Informante enviado por quem preenche: `modo` deriva da chave (um `modo` guardado não prova identidade).
+function informanteDoAparelho(inf, identidades) {
+  const i = inf || {};
+  return {
+    modo: i.chave ? 'PROPRIO' : 'PARA_OUTRO',
+    nomeGuerra: i.nomeGuerra,
+    turma: i.turma === null || i.turma === undefined ? null : Number(i.turma),
+    whatsapp: i.whatsapp,
+    chave: i.chave || null,
+    identidadesNoAparelho: Array.isArray(identidades) ? identidades.filter((x) => typeof x === 'string') : []
+  };
+}
+
 function aplicarResultado(linhas, indices, resultado) {
   const novas = linhas.map((l) => Object.assign({}, l));
   (resultado.itens || []).forEach((r, k) => {
@@ -165,6 +178,6 @@ function novoIdEnvio() {
 }
 
 if (typeof module !== 'undefined') module.exports = {
-  validarPeriodos, itensDoAutocadastro, montarSubmissao, itensDasLinhas, dividirEmLotes, envioJaRecebido, chaveJaUsada, aplicarResultado, identidadeExistente,
+  validarPeriodos, itensDoAutocadastro, montarSubmissao, itensDasLinhas, dividirEmLotes, informanteDoAparelho, envioJaRecebido, chaveJaUsada, aplicarResultado, identidadeExistente,
   estadoSucesso, marcarAvisado, decisoesConfirmacao, comRetentativa, criarArmazenamento, novoIdEnvio
 };
