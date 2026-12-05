@@ -57,7 +57,10 @@ window.TelaConfirmar = {
         const esc = {};   // passagemId -> 'CERTO' | 'NAO_FUI' | 'CORRIGIR'
         const cor = {};   // passagemId -> { postos, funcoes }
         let enviando = false;
-        const zap = I.campoWhatsApp('confirmar-zap', I.whatsappSalvo());
+        // Aparelho registrado como outra pessoa: não pré-preenche o WhatsApp dela.
+        const inf = C.informante();
+        const outro = !!(inf && typeof inf === 'object' && inf.chave && inf.chave !== m.chave);
+        const zap = I.campoWhatsApp('confirmar-zap', outro ? '' : I.whatsappSalvo());
         const msgs = ui.el('div', null);
         const btn = ui.botao('Confirmar', enviar);
 
@@ -128,7 +131,8 @@ window.TelaConfirmar = {
 
         ui.montar(raiz, ui.tela({
           voltar: pergunta, titulo: 'Confira seus anos',
-          corpo: [ui.ficha(null, [ui.el('p', null, 'Seu WhatsApp confirma que é você.'), zap.no])].concat(cartoes, [msgs]),
+          corpo: [ui.ficha(null, [ui.el('p', null, 'Seu WhatsApp confirma que é você.'),
+            outro ? ui.el('p', { class: 'campo-nota' }, 'Este aparelho está registrado como ' + (inf.nomeGuerra || 'outra pessoa') + '.') : null, zap.no])].concat(cartoes, [msgs]),
           acao: btn
         }));
       }
