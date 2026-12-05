@@ -45,7 +45,7 @@ window.TelaSucesso = {
 
     const plural = estado.gravados === 1;
     const resumo = 'Gravado: ' + estado.gravados + (plural ? ' registro; ' : ' registros; ') + estado.aConfirmar + (estado.aConfirmar === 1 ? ' ficou a confirmar.' : ' ficaram a confirmar.');
-    const ficha = [ui.el('p', { role: 'status' }, resumo)];
+    const ficha = [ui.el('p', { role: 'status' }, estado.jaRecebido ? 'Este envio já tinha sido recebido.' : resumo)];
     if (estado.aConfirmar > 0 || itens.length) {
       ficha.push(ui.el('p', { class: 'campo-nota' }, 'Os colegas que você lembrou ficam "a confirmar" até que eles mesmos ou dois colegas confirmem.'));
     }

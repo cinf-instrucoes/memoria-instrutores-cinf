@@ -11,7 +11,9 @@
 
   C.api = {
     // Cache em memória com uma única Promise compartilhada; se falhar, a próxima chamada tenta de novo.
-    dados() {
+    // forcar: ignora o cache em memória (ex.: depois de um POST, quando o servidor já invalidou o dele).
+    dados(forcar) {
+      if (forcar) promessaDados = null;
       if (!promessaDados) {
         promessaDados = fetch(C.WEBAPP_URL + '?acao=dados')
           .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })

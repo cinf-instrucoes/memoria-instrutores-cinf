@@ -123,10 +123,17 @@ function identidadeExistente(nomeGuerra, turma, publico) {
   return { chave: m.chave, rotulo: rotulo(ultima ? ultima.postos : [], m.nomeGuerra, m.turma), anos };
 }
 
+// Chave do militar (nome de guerra + turma) nos dados públicos, ou null. Usada após um reenvio "já recebido".
+function chaveDoPublico(nomeGuerra, turma, publico) {
+  if (!publico || !Array.isArray(publico.militares) || !Array.isArray(publico.passagens)) return null;
+  const ex = identidadeExistente(nomeGuerra, Number(turma), publico);
+  return ex && ex.chave ? ex.chave : null;
+}
+
 function estadoSucesso(resultado, nEnviados) {
   const avisar = (resultado.avisar || []).map((a) => ({ rotulo: a.rotulo, token: a.token, avisado: false }));
   const gravados = (resultado.itens || []).filter((i) => i.ok).length;
-  return { gravados, enviados: nEnviados, aConfirmar: avisar.length, avisar };
+  return { gravados, enviados: nEnviados, aConfirmar: avisar.length, avisar, jaRecebido: envioJaRecebido(resultado, nEnviados) };
 }
 
 function marcarAvisado(estado, token) {
@@ -178,6 +185,6 @@ function novoIdEnvio() {
 }
 
 if (typeof module !== 'undefined') module.exports = {
-  validarPeriodos, itensDoAutocadastro, montarSubmissao, itensDasLinhas, dividirEmLotes, informanteDoAparelho, envioJaRecebido, chaveJaUsada, aplicarResultado, identidadeExistente,
+  validarPeriodos, itensDoAutocadastro, montarSubmissao, itensDasLinhas, dividirEmLotes, informanteDoAparelho, envioJaRecebido, chaveJaUsada, aplicarResultado, identidadeExistente, chaveDoPublico,
   estadoSucesso, marcarAvisado, decisoesConfirmacao, comRetentativa, criarArmazenamento, novoIdEnvio
 };

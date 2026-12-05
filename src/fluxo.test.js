@@ -96,3 +96,14 @@ test('informanteDoAparelho_formato_e_modo_derivado', () => {
   assert.equal(f.informanteDoAparelho({ modo: 'PARA_OUTRO', nomeGuerra: 'EU', turma: null, whatsapp: 'w', chave: 'm1' }, null).modo, 'PROPRIO');
   assert.deepEqual(Object.keys(f.informanteDoAparelho({}, [])).sort(), ['chave', 'identidadesNoAparelho', 'modo', 'nomeGuerra', 'turma', 'whatsapp']);
 });
+
+test('chaveDoPublico_acha_pela_nome_e_turma', () => {
+  const pub = { militares: [{ chave: 'k1', nomeGuerra: 'Lima', turma: 2010 }], passagens: [{ chave: 'k1', ano: 2012, postos: ['CAP'] }] };
+  assert.equal(f.chaveDoPublico(' lima ', '2010', pub), 'k1');
+  assert.equal(f.chaveDoPublico('Costa', 2010, pub), null);
+  assert.equal(f.chaveDoPublico('Lima', 2010, null), null);
+});
+test('estadoSucesso_marca_jaRecebido', () => {
+  assert.equal(f.estadoSucesso({ ok: true, itens: [] }, 2).jaRecebido, true);
+  assert.equal(f.estadoSucesso({ ok: true, itens: [{ ok: true }] }, 1).jaRecebido, false);
+});

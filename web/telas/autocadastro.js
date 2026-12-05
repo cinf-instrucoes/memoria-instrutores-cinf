@@ -235,7 +235,22 @@ window.TelaAutocadastro = {
           ui.montar(msgs, pilha((linhas.length ? linhas : ['Não foi possível gravar. Confira os dados e tente de novo.']).map((l) => ui.erro(l))));
           return;
         }
-        guardarIdentidade(informante, res.informanteChave);
+        let chaveRes = res.informanteChave;
+        const jaRecebido = envioJaRecebido(res, itens.length);
+        if (jaRecebido && informante.modo === 'PROPRIO' && !informante.chave && !chaveRes) {
+          // Resposta perdida num envio anterior: o servidor não devolve a chave; busca nos dados atualizados.
+          try {
+            const dd = await C.api.dados(true);
+            chaveRes = chaveDoPublico(informante.nomeGuerra, informante.turma, dd && dd.publico);
+          } catch (e) { chaveRes = null; }
+          if (!chaveRes) {
+            enviando = false; btn.disabled = false; btn.textContent = 'Tentar de novo';
+            ui.montar(msgs, ui.erro('Seu registro já foi recebido, mas não foi possível confirmar a identificação. Seus dados estão guardados neste aparelho — toque para tentar de novo.'));
+            return;
+          }
+          r.eu.chave = chaveRes;
+        }
+        guardarIdentidade(informante, chaveRes);
         R.limpar();
         // Quem veio de #colegas/<ano> sem identificação volta para lá (cinf.retorno); senão segue para o ano do registro.
         const retorno = C.local.get('cinf.retorno');
