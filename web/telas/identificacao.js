@@ -107,7 +107,7 @@ window.TelaIdentificacao = {
       }
       const campos = [];
       campos.push(ui.campo({
-        id: k + '-nome', rotulo: 'Nome de guerra', tipo: 'text', valor: p.nomeGuerra, erro: erros.nome,
+        id: k + '-nome', rotulo: 'Nome de guerra', tipo: 'text', maxlength: 200, valor: p.nomeGuerra, erro: erros.nome,
         nota: 'Só o nome de guerra, sem posto.',
         onInput: (v) => { p.nomeGuerra = v; p.chave = null; p.decisao = null; p.recusou = null; gravar(); },
         onEnter: () => foco(campos, 0)
@@ -161,7 +161,7 @@ window.TelaIdentificacao = {
       function mostrarNome(msg) {
         if (p.decisao !== 'NAO') { ui.montar(extra, ui.el('span', null)); return; }
         ui.montar(extra, ui.campo({
-          id: k + '-completo', rotulo: 'Nome completo', tipo: 'text', valor: p.nomeCompleto, erro: msg,
+          id: k + '-completo', rotulo: 'Nome completo', tipo: 'text', maxlength: 500, valor: p.nomeCompleto, erro: msg,
           nota: 'Serve só para diferenciar duas pessoas com o mesmo nome. Não aparece para ninguém.',
           onInput: (v) => { p.nomeCompleto = v; gravar(); }, onEnter: () => document.activeElement.blur()
         }));

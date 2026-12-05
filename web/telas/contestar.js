@@ -19,6 +19,8 @@ window.TelaContestar = (function () {
     const fim = (enviou) => { if (typeof aoTerminar === 'function') aoTerminar(!!enviou); };
     const envios = I.criarEnvios();
     let motivo = null;
+    const motivosEl = ui.escolhas(MOTIVOS, [], (v) => { motivo = v[0]; limpar(erroMotivo); });
+    motivosEl.setAttribute('aria-labelledby', 'contestar-motivo-rotulo');
     let texto = '';
     let enviando = false;
     const msgs = ui.el('div', null);
@@ -82,7 +84,7 @@ window.TelaContestar = (function () {
       ]),
       ui.el('div', { class: 'campo' },
         ui.el('label', { id: 'contestar-motivo-rotulo' }, 'O que está errado?'),
-        ui.escolhas(MOTIVOS, [], (v) => { motivo = v[0]; limpar(erroMotivo); })),
+        motivosEl),
       erroMotivo,
       ui.el('div', { class: 'campo area' },
         ui.el('label', { for: 'contestar-texto' }, 'Explique'), area,

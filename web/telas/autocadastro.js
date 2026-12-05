@@ -131,7 +131,7 @@ window.TelaAutocadastro = {
           function pintarOutra() {
             if (!s.funcoes.includes('OUTRA')) { ui.montar(outra, ui.el('span', null)); return; }
             ui.montar(outra, ui.campo({
-              id: 'fo-' + a, rotulo: 'Descreva a função', tipo: 'text', valor: s.funcaoOutra || '',
+              id: 'fo-' + a, rotulo: 'Descreva a função', tipo: 'text', maxlength: 200, valor: s.funcaoOutra || '',
               onInput: (v) => { s.funcaoOutra = v; gravar(); checar(); }, onEnter: () => document.activeElement.blur()
             }));
           }

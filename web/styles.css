@@ -33,7 +33,7 @@ body {
   overflow-wrap: break-word;
 }
 h1, h2, p { margin: 0; }
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 .sem-js { padding: 1rem; }
 
 /* ---------- estrutura da tela ---------- */

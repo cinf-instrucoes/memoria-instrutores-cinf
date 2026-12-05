@@ -63,7 +63,7 @@ const ui = (function () {
 
   function campo(c) {
     const comum = {
-      id: c.id, 'aria-invalid': c.erro ? 'true' : null,
+      id: c.id, 'aria-invalid': c.erro ? 'true' : null, maxlength: c.maxlength || null,
       'aria-describedby': (c.erro || c.nota) ? c.id + '-msg' : null
     };
     let entrada;
@@ -143,6 +143,7 @@ const ui = (function () {
       // A vitrine tem um campo inválido de demonstração: não deve roubar o foco.
       const alvo = location.hash === '#vitrine' ? null : raiz.querySelector('[aria-invalid="true"]');
       if (alvo) { alvo.focus({ preventScroll: true }); alvo.scrollIntoView({ block: 'nearest' }); return; }
+      window.scrollTo(0, 0);
       const h = raiz.querySelector('.titulo');
       if (h) h.focus({ preventScroll: true });
     }
