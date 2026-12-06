@@ -3,14 +3,14 @@ const POSTOS = ['Cap', 'Maj', 'TC', 'Cel'];
 const FUNCOES = { CMT: 'Cmt do Curso', QEMA2: 'QEMA 2', INSTRUTOR: 'Instrutor', OUTRA: 'Outra' };
 const FUNCOES_DESC = {
   CMT: 'Comandou o Curso de Infantaria',
-  QEMA2: '[descrição a definir pelos curadores]',
+  QEMA2: 'Função de QEMA 2 no Curso de Infantaria',
   INSTRUTOR: 'Instrutor do Curso de Infantaria',
   OUTRA: 'Outra função de instrutor no Curso (ex.: instrutor-chefe). Descreva.'
 };
 const ROTULOS_STATUS = { CONFIRMADO: 'confirmado', PENDENTE: 'a confirmar', DIVERGENTE: 'há informações diferentes', REJEITADO: 'rejeitado' };
 const ROTULO_AUTODECLARADO = 'autodeclarado';
 const CONFIG = {
-  ANO_INICIAL: 1990, TURMA_MIN: 1960, ANOS_MIN_APOS_TURMA: 5, ANOS_AVISO_APOS_TURMA: 8,
+  ANO_INICIAL: 1990, TURMA_MIN: 1980, ANOS_MIN_APOS_TURMA: 5, ANOS_AVISO_APOS_TURMA: 8,
   CORROBORACOES_PARA_CONFIRMAR: 2, PERIODO_AVISO_ANOS: 4
 };
 
