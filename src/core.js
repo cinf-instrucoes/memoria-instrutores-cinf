@@ -3,7 +3,7 @@ const POSTOS = ['Cap', 'Maj', 'TC', 'Cel'];
 const FUNCOES = { CMT: 'Cmt do Curso', QEMA2: 'QEMA 2', INSTRUTOR: 'Instrutor', OUTRA: 'Outra' };
 const FUNCOES_DESC = {
   CMT: 'Comandou o Curso de Infantaria',
-  QEMA2: 'Função de QEMA 2 no Curso de Infantaria',
+  QEMA2: 'QEMA 2 (Coordenador de Instrução)',
   INSTRUTOR: 'Instrutor do Curso de Infantaria',
   OUTRA: 'Outra função de instrutor no Curso (ex.: instrutor-chefe). Descreva.'
 };
