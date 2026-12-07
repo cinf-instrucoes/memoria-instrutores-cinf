@@ -47,3 +47,14 @@ Login individual, vários níveis de gestor, edição pelo painel.
 1. **Chave secreta no link do gestor (escolhida):** simples, sem login, revogável.
 2. Login Google do gestor: mais forte, mas o Web App roda como o dono e exigiria reimplantação com outro modelo de acesso; complexo demais para o ganho.
 3. Só esconder no front: rejeitada, não protege nada.
+
+## Emendas da implementação
+
+- **Reenvio:** a chave só volta se o envio original (gravado no `Log` com o mesmo `idEnvio`) veio do mesmo WhatsApp
+  normalizado, e só para um informante `PROPRIO` sem chave com exatamente uma chave registrada para esse WhatsApp.
+  Sem isso, qualquer pessoa poderia reusar um `idEnvio` próprio com o WhatsApp de outra e descobrir a chave dela.
+- **Respostas do POST:** para um colega (não o próprio), a coerência de postos é conferida só entre os itens enviados;
+  o confronto com os anos já confirmados vira o alerta `PROGRESSAO_INCOERENTE` na planilha. No `REGISTRAR`, o aviso
+  "só pode corroborar quem…" deixa de existir (revelava que um terceiro já tinha registrado o mesmo colega).
+- **Rotas:** `#quadro/<ano>` antigo e `#quadro`/`#gestor` sem chave voltam ao início; chave recusada mostra só
+  "Acesso restrito".
