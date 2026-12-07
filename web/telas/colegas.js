@@ -358,7 +358,11 @@
       R.dados().then((dd) => {
         if (!vigente()) return;
         d = dd;
-        if (!params.ano || params.ano < CONFIG.ANO_INICIAL || params.ano > d.anoAtual) { C.ir('#colegas/' + d.anoAtual); return; }
+        if (!params.ano || params.ano < CONFIG.ANO_INICIAL || params.ano > d.anoAtual) {
+          // Sem ano na rota: abre no primeiro ano com lacuna (ou no atual, se não houver quadro).
+          C.ir('#colegas/' + (d.publico ? anoDeAbertura(montarQuadro(d.publico, CONFIG.ANO_INICIAL, d.anoAtual)) : d.anoAtual));
+          return;
+        }
         ano = Number(params.ano);
         quadro = d.publico ? montarQuadro(d.publico, CONFIG.ANO_INICIAL, d.anoAtual) : null;
         postoPadrao = d.publico ? postoMaisComum(ano, d.publico) : 'Cap';

@@ -71,7 +71,7 @@
 
   const ROTAS = {
     inicio: 'TelaInicio', vitrine: 'TelaVitrine', identificacao: 'TelaIdentificacao', autocadastro: 'TelaAutocadastro',
-    colegas: 'TelaColegas', quadro: 'TelaQuadro', confirmar: 'TelaConfirmar', sucesso: 'TelaSucesso'
+    colegas: 'TelaColegas', quadro: 'TelaQuadro', confirmar: 'TelaConfirmar', sucesso: 'TelaSucesso', gestor: 'TelaGestor'
   };
 
   function lerHash() {
@@ -83,8 +83,9 @@
       const ano = /^\d{4}$/.test(resto) ? Number(resto) : null;
       params.ano = ano;
     }
-    if (rota === 'confirmar') {
+    if (rota === 'confirmar' || rota === 'gestor') {
       try { params.token = decodeURIComponent(resto); } catch (e) { params.token = resto; }
+      if (rota === 'gestor') params.chave = params.token;
     }
     return { rota, params };
   }

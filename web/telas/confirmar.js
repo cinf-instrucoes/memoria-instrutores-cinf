@@ -125,7 +125,7 @@ window.TelaConfirmar = {
           ui.montar(raiz, ui.tela({
             titulo: 'Obrigado',
             corpo: [ui.ficha(null, [ui.el('p', { role: 'status' }, 'Confirmação enviada. Obrigado por ajudar a completar a história do Curso.')])],
-            acao: ui.botao('Ver o quadro', () => C.ir('#quadro'))
+            acao: ui.botao('Voltar ao início', () => C.ir('#inicio'))
           }));
         }
 
@@ -171,7 +171,7 @@ window.TelaConfirmar = {
         const corpo = [];
         if (!elegiveis.length) corpo.push(ui.ficha(null, [ui.el('p', null, 'Você não serviu em anos próximos aos registrados, então não dá para confirmar por aqui.')]));
         elegiveis.forEach((p) => corpo.push(cartaoNao(p)));
-        ui.montar(raiz, ui.tela({ voltar: pergunta, titulo: 'Quem serviu com ele?', corpo, acao: ui.botao('Ver o quadro', () => C.ir('#quadro'), { tipo: 'secundario' }) }));
+        ui.montar(raiz, ui.tela({ voltar: pergunta, titulo: 'Quem serviu com ele?', corpo }));
       }
 
       function cartaoNao(p) {
