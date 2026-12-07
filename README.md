@@ -38,18 +38,45 @@ Pré-requisitos: Node ≥ 18 e acesso à conta `cinf.instrucoes@gmail.com`.
    use na planilha **Curadoria → Instalar backup diário** (ou crie à mão um gatilho diário de `criarBackupDiario`).
    As cópias, com nome iniciado por "Backup Memória C Inf — ", ficam na pasta "Backups Memória C Inf"; ficam as 30
    mais recentes e as mais antigas vão para a lixeira do Drive. Outros arquivos da pasta nunca são tocados.
-6. **Verificar.** `curl -sL "$URL?acao=dados"` deve trazer `"ok":true`. Um POST de teste
+6. **Verificar.** `curl -sL "$URL?acao=basico"` deve trazer `"ok":true`; `curl -sL "$URL?acao=dados"` (sem chave)
+   deve trazer `{"ok":false,"erro":"Acesso restrito"}`. Um POST de teste
    (`Content-Type: text/plain;charset=utf-8`) com um autocadastro deve devolver `informanteChave`; repetir o mesmo
    `idEnvio` não cria linhas novas. Apague as linhas de teste depois.
 
 Contrato HTTP:
-- `GET ?acao=dados` → `{ok, publico, turmas:[{ano, nome}], anoAtual}` (cache de 5 min, limpo a cada gravação).
+- `GET ?acao=basico` (público) → `{ok, turmas:[{ano, nome}], anoAtual}` e nada mais.
+- `GET ?acao=dados&chave=K` (só o gestor) → `{ok, publico, turmas, anoAtual}` (cache de 5 min, limpo a cada
+  gravação). Sem `chave`, com chave errada ou sem `CHAVE_GESTOR` configurada: `{ok:false, erro:'Acesso restrito'}`,
+  sempre igual.
 - `GET ?acao=confirmacao&token=T` → `{ok, militar:{chave, nomeGuerra, turma}, passagens}` ou
   `{ok:false, erro:'Link de confirmação inválido'}`.
 - `POST` (corpo JSON da submissão, até 100 KB, até 50 itens, textos até 200 caracteres — 500 para `nomeCompleto`
   e `texto`) → `{ok, erros, avisos, itens, informanteChave, avisar}`. Nada além disso sai:
   WhatsApp, tokens de terceiros, notas e alertas ficam só na planilha. Toda submissão, aceita ou recusada, vai para
-  a aba `Log`; um envio recusado pode ser reenviado com o mesmo `idEnvio`.
+  a aba `Log`; um envio recusado pode ser reenviado com o mesmo `idEnvio`. O reenvio de um envio já aceito não
+  grava nada; num autocadastro, devolve `informanteChave` de quem o mandou (se o WhatsApp for o do envio original).
+  Avisos e erros falam só do que o próprio informante enviou: incoerências com dados de outras pessoas viram alerta
+  na aba `Alertas` (por exemplo `PROGRESSAO_INCOERENTE`).
+
+## Dois links
+
+O site tem dois públicos, separados **no servidor**:
+
+- **Quem preenche** (o link divulgado no WhatsApp, `https://cinf-instrucoes.github.io/memoria-instrutores-cinf/`):
+  registra os próprios anos, lembra colegas e confirma o próprio registro pelo link pessoal (`#confirmar/<token>`).
+  Não vê o registro: nem quem já preencheu, nem quantos, nem em que anos. O formulário só recebe a lista de turmas
+  e o ano atual (`?acao=basico`). Quando lembra um colega novo, recebe o botão "Avisar" com o link pessoal dele.
+- **Gestor** (link com chave secreta, que **não** se divulga): `…/#gestor/<chave>` abre o painel (números, cobertura
+  por década, régua de anos, "Para decidir") e, a partir dele, o quadro completo (`#quadro/<chave>`), ambos somente
+  leitura. Sem a chave certa, as duas telas mostram só "Acesso restrito".
+
+Como o gestor recebe o link: na planilha, **Curadoria → Mostrar link do gestor**. Na primeira vez a chave é criada e
+guardada nas Propriedades do script (`CHAVE_GESTOR`); ela nunca fica no repositório. Mande o link só a quem deve
+vê-lo, de pessoa para pessoa.
+
+Para cancelar o link (vazou, ou alguém deixou a curadoria): **Curadoria → Trocar chave do gestor**. O link antigo
+deixa de funcionar na hora e o menu mostra o novo. Quem tem o link vê tudo o que o painel mostra (nunca WhatsApp,
+tokens ou notas, que só existem na planilha).
 
 ## Curadoria
 
@@ -83,13 +110,14 @@ Quando um curador sai ou entra:
    senha depois da passagem.
 3. Confira o telefone e o e-mail de recuperação da conta e o gatilho diário de backup (Apps Script → Acionadores).
 4. Apresente o novo curador no grupo de WhatsApp dos ex-instrutores.
+5. Se quem saiu tinha o link do gestor, use **Curadoria → Trocar chave do gestor** e mande o novo link a quem fica.
 
 ## Rotina anual
 
 No começo de cada ano (janeiro):
 
 1. Cadastrar na aba `Turmas` a turma de aspirantes do ano anterior (`ano | nome`).
-2. O ano corrente passa a valer sozinho (o site usa o ano de São Paulo); conferir que `?acao=dados` mostra o novo
+2. O ano corrente passa a valer sozinho (o site usa o ano de São Paulo); conferir que `?acao=basico` mostra o novo
    `anoAtual`.
 3. Revisar `DIVERGENTE` e `PENDENTE` antigas e os alertas não resolvidos.
 4. Conferir a pasta "Backups Memória C Inf" (cópias recentes existem) e restaurar uma cópia de teste, se quiser.
