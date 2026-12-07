@@ -358,3 +358,110 @@ test('planoMescla remapeia informado_por, corroborado_por e Informantes.chave', 
   assert.equal(inf[0].linha, 2);
   assert.equal(inf[0].objeto.chave, 'm_rocha');
 });
+
+// ---------- Dois links ----------
+
+test('chaveGestorValida: só a chave exata guardada; sem chave guardada ninguém entra', () => {
+  const G = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+  assert.equal(b.chaveGestorValida(G, G), true);
+  assert.equal(b.chaveGestorValida('errada', G), false);
+  assert.equal(b.chaveGestorValida('', G), false);
+  assert.equal(b.chaveGestorValida(undefined, G), false);
+  assert.equal(b.chaveGestorValida(null, G), false);
+  assert.equal(b.chaveGestorValida(' ' + G, G), false);
+  assert.equal(b.chaveGestorValida(G + ' ', G), false);
+  assert.equal(b.chaveGestorValida(G.toUpperCase(), G), false);
+  assert.equal(b.chaveGestorValida([G], G), false);
+  assert.equal(b.chaveGestorValida({ toString: () => G }, G), false);
+  assert.equal(b.chaveGestorValida(123, '123'), false);
+  // propriedade não definida, vazia ou só espaços: nega a todos, inclusive a quem manda o mesmo valor
+  [null, undefined, '', '   ', 42].forEach((guardada) => {
+    assert.equal(b.chaveGestorValida(guardada, guardada), false);
+    assert.equal(b.chaveGestorValida('', guardada), false);
+    assert.equal(b.chaveGestorValida(undefined, guardada), false);
+  });
+  assert.deepEqual(b.respostaAcessoRestrito(), { ok: false, erro: 'Acesso restrito' });
+});
+
+test('novaChaveGestor e linkGestor', () => {
+  let n = 0;
+  const uuid = () => ['1b4e28ba-2fa1-11d2-883f-0016d3cca427', '6fa459ea-ee8a-3ca4-894e-db77e160355e'][n++ % 2];
+  const k = b.novaChaveGestor(uuid);
+  assert.match(k, /^[0-9a-f]{32,}$/);
+  assert.ok(k.length >= 24);
+  assert.notEqual(b.novaChaveGestor(uuid), b.novaChaveGestor(uuid));
+  assert.throws(() => b.novaChaveGestor(() => 'curta'));
+  assert.equal(b.linkGestor('abc'), 'https://cinf-instrucoes.github.io/memoria-instrutores-cinf/#gestor/abc');
+});
+
+test('respostaBasico: só turmas e anoAtual, nada do registro', () => {
+  const abas = abasBase();
+  const d = b.respostaBasico(abas.Turmas, 2026);
+  assert.deepEqual(d, { ok: true, turmas: [{ ano: 1995, nome: 'Turma Y' }, { ano: 1998, nome: 'Turma X' }], anoAtual: 2026 });
+  assert.doesNotMatch(JSON.stringify(d), /militares|passagens|publico|whatsapp|token|LIMA|ROCHA|5521/i);
+});
+
+test('processarSubmissao: reenvio devolve a chave só a quem mandou o envio original', () => {
+  const AUTO = { tipo: 'REGISTRAR', idEnvio: 'auto-1',
+    informante: { modo: 'PROPRIO', nomeGuerra: 'ROCHA', turma: 1995, whatsapp: '(21) 99876-5432', chave: null, identidadesNoAparelho: [] },
+    itens: [{ nomeGuerra: 'ROCHA', turma: 1995, ano: 2011, postos: ['Cap'], funcoes: ['INSTRUTOR'] }] };
+  const abas = abasBase({ Log: aba('Log', [{ em: '2026-01-01', id_envio: 'auto-1', tipo: 'REGISTRAR', resultado: 'OK', json: JSON.stringify(AUTO) }]) });
+  const ctx = b.criarCtx(AGORA, 2026, () => 'u');
+  const res = b.processarSubmissao(b.estadoDasAbas(abas), AUTO, ctx, abas.Log);
+  assert.equal(res.informanteChave, 'm_rocha');
+  assert.equal(res.militaresNovos.length + res.passagensNovas.length + res.informantesAtualizados.length, 0);
+  // Mesmo idEnvio com o WhatsApp de outra pessoa: nada.
+  const outro = JSON.parse(JSON.stringify(AUTO));
+  outro.informante.whatsapp = '21911112222';
+  const abas2 = abasBase({
+    Log: aba('Log', [{ em: '2026-01-01', id_envio: 'auto-1', tipo: 'REGISTRAR', resultado: 'OK', json: JSON.stringify(outro) }]) });
+  assert.equal(b.processarSubmissao(b.estadoDasAbas(abas2), AUTO, ctx, abas2.Log).informanteChave, null);
+  // Log ilegível ou sem a linha: nada.
+  const abas3 = abasBase({ Log: aba('Log', [{ em: '2026-01-01', id_envio: 'auto-1', tipo: 'REGISTRAR', resultado: 'OK', json: '{trunc' }]) });
+  assert.equal(b.processarSubmissao(b.estadoDasAbas(abas3), AUTO, ctx, abas3.Log).informanteChave, null);
+  assert.equal(b.processarSubmissao(b.estadoDasAbas(abas3), AUTO, ctx).informanteChave, null);
+});
+
+test('resposta do POST a um estranho não revela nada de outros militares', () => {
+  const abas = abasBase({
+    Militares: aba('Militares', [
+      { chave: 'm_lima', nome_guerra: 'LIMA', turma: '', token: 'tok-lima' },
+      { chave: 'm_costa', nome_guerra: 'COSTA', turma: 2001, token: 'tok-costa' },
+      { chave: 'm_rocha', nome_guerra: 'ROCHA', turma: 1995, token: 'tok-rocha' }
+    ]),
+    Passagens: aba('Passagens', [
+      { id: 'p1', chave: 'm_lima', ano: 2003, postos: 'Maj', funcoes: 'QEMA2', status: 'CONFIRMADO', confirmado_por: 'AUTODECLARADO', informado_por: 'm_lima' },
+      { id: 'p2', chave: 'm_costa', ano: 2011, postos: 'Cap', funcoes: 'INSTRUTOR', status: 'PENDENTE', informado_por: 'm_rocha' },
+      { id: 'p3', chave: 'm_rocha', ano: 2007, postos: 'Cap', funcoes: 'INSTRUTOR', status: 'CONFIRMADO', confirmado_por: 'AUTODECLARADO', nota: 'segredo' }
+    ]),
+    Informantes: aba('Informantes', [
+      { whatsapp: '5521998765432', chave: 'm_rocha', nome_guerra: 'ROCHA', turma: 1995, modo: 'PROPRIO' },
+      { whatsapp: '5521977776666', chave: 'm_lima', nome_guerra: 'LIMA', turma: '', modo: 'PROPRIO' }
+    ])
+  });
+  const estranho = { modo: 'PARA_OUTRO', nomeGuerra: 'NOVATO', turma: 2010, whatsapp: '21955554444', chave: null, identidadesNoAparelho: ['m_rocha'] };
+  const sub = { tipo: 'REGISTRAR', idEnvio: 'x-1', informante: estranho, itens: [
+    { nomeGuerra: 'Lima', turma: null, ano: 2004, postos: ['Cap'], funcoes: ['INSTRUTOR'] },       // contradiz Maj em 2003
+    { nomeGuerra: 'Costa', turma: 2001, ano: 2011, postos: ['Cap'], funcoes: ['INSTRUTOR'] },      // igual ao pendente de terceiro
+    { nomeGuerra: 'Rocha', turma: 1995, ano: 2007, postos: ['Cap'], funcoes: ['CMT'] },            // diverge do confirmado
+    { nomeGuerra: 'Brito', turma: 2005, ano: 2012, postos: ['Cap'], funcoes: ['INSTRUTOR'] }       // novo
+  ] };
+  let n = 0;
+  const res = b.processarSubmissao(b.estadoDasAbas(abas), sub, b.criarCtx(AGORA, 2026, () => 'abcdef' + (n++) + '0123456789abcdef0123456'), abas.Log);
+  const r = b.respostaPublica(res);
+  assert.equal(r.ok, true);
+  const json = JSON.stringify(r);
+  // Nada sobre os outros: nomes, chaves, tokens, WhatsApps, anos e postos que o estranho não mandou, contagens.
+  assert.doesNotMatch(json, /LIMA|COSTA|ROCHA|m_lima|m_costa|m_rocha|tok-|5521|2003|Maj|QEMA|segredo|corrobor|instrutor em/i);
+  assert.equal(r.informanteChave, null);
+  assert.deepEqual(r.erros, []);
+  assert.deepEqual(r.avisos, []);
+  r.itens.forEach((i) => { assert.equal(i.ok, true); assert.deepEqual(i.erros, []); });
+  // Só o colega criado por este envio volta em avisar (por desenho, com o token dele).
+  assert.equal(r.avisar.length, 1);
+  assert.match(r.avisar[0].rotulo, /BRITO/);
+  const novo = res.militaresNovos.find((m) => m.nomeGuerra === 'BRITO');
+  assert.equal(r.avisar[0].token, novo.token);
+  // As incoerências vão só para a aba Alertas.
+  assert.ok(res.alertas.some((a) => a.tipo === 'PROGRESSAO_INCOERENTE'));
+});

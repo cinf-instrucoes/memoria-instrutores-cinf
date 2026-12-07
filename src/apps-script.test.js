@@ -70,7 +70,7 @@ function criarDrive() {
   };
 }
 
-function ambiente({ ordemPassagens, lockOcupado, planilhaId } = {}) {
+function ambiente({ ordemPassagens, lockOcupado, planilhaId, chaveGestor, semUi } = {}) {
   const ativa = criarPlanilha(ordemPassagens);
   const outra = criarPlanilha();
   const ss = planilhaId ? outra : ativa;
@@ -80,11 +80,17 @@ function ambiente({ ordemPassagens, lockOcupado, planilhaId } = {}) {
   const gatilhos = [];
   const sessao = { efetivo: 'cinf.instrucoes@gmail.com', ativo: 'curador@x.com' };
   const drive = criarDrive();
-  const ui = { alert: (...a) => { alertas.push(a.length > 1 ? a[1] : a[0]); return 'YES'; }, ButtonSet: { YES_NO: 'YN' }, Button: { YES: 'YES' } };
+  const ui = { resposta: 'YES', alert: (...a) => { alertas.push(a.length > 1 ? a[1] : a[0]); return ui.resposta; }, ButtonSet: { YES_NO: 'YN' }, Button: { YES: 'YES' } };
+  const props = new Map();
+  if (planilhaId) props.set('PLANILHA_ID', planilhaId);
+  if (chaveGestor !== undefined) props.set('CHAVE_GESTOR', chaveGestor);
+  const registro = [];
   const ctx = vm.createContext({
     console: { error() {}, log() {} },
-    SpreadsheetApp: { getActiveSpreadsheet: () => ativa, openById: () => outra, getUi: () => ui },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k === 'PLANILHA_ID' && planilhaId ? planilhaId : null) }) },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ativa, openById: () => outra,
+      getUi: () => { if (semUi) throw new Error('Cannot call SpreadsheetApp.getUi() from this context.'); return ui; } },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (props.has(k) ? props.get(k) : null), setProperty: (k, v) => { props.set(k, v); } }) },
+    Logger: { log: (m) => registro.push(m) },
     Session: { getActiveUser: () => ({ getEmail: () => sessao.ativo }), getEffectiveUser: () => ({ getEmail: () => sessao.efetivo }) },
     DriveApp: drive,
     ScriptApp: { getProjectTriggers: () => gatilhos,
@@ -108,7 +114,7 @@ function ambiente({ ordemPassagens, lockOcupado, planilhaId } = {}) {
     const [cab, ...resto] = s2.abas[n].dados;
     return resto.map((l) => Object.fromEntries(cab.map((h, i) => [h, l[i]])));
   };
-  return { abas, cache, post, get, linhas, ctx, ativa, outra, alertas, gatilhos, sessao, drive, linhasDe };
+  return { abas, cache, post, get, linhas, ctx, ativa, outra, alertas, gatilhos, sessao, drive, linhasDe, props, ui, registro };
 }
 
 const AUTO = { tipo: 'REGISTRAR', idEnvio: 'teste-1',
@@ -177,10 +183,12 @@ test('doPost: alertas vão para a aba Alertas e não para a resposta', () => {
   assert.equal(amb.linhas('Alertas')[0].resolvido, '');
 });
 
-test('doGet dados: público, com cache de 300 s invalidado pelo POST', () => {
-  const amb = ambiente();
+const CHAVE_G = '0123456789abcdef0123456789abcdef';
+
+test('doGet dados: com a chave do gestor, com cache de 300 s invalidado pelo POST', () => {
+  const amb = ambiente({ chaveGestor: CHAVE_G });
   amb.post(AUTO);
-  const d = amb.get({ acao: 'dados' });
+  const d = amb.get({ acao: 'dados', chave: CHAVE_G });
   assert.equal(d.ok, true);
   assert.equal(d.anoAtual, 2026);
   assert.deepEqual(d.turmas, [{ ano: 1998, nome: 'Turma Teste' }]);
@@ -188,7 +196,7 @@ test('doGet dados: público, com cache de 300 s invalidado pelo POST', () => {
   assert.doesNotMatch(JSON.stringify(d), /5521|token|informadoPor/);
   assert.ok(amb.cache.has('dados'));
   amb.cache.set('dados', JSON.stringify({ ok: true, doCache: true }));
-  assert.equal(amb.get({ acao: 'dados' }).doCache, true);
+  assert.equal(amb.get({ acao: 'dados', chave: CHAVE_G }).doCache, true);
   amb.post(Object.assign({}, AUTO, { idEnvio: 'outro' }));
   assert.equal(amb.cache.has('dados'), false);
 });
@@ -331,4 +339,83 @@ test('criarBackupDiario só manda para a lixeira cópias com o prefixo de backup
   const copia = amb.drive.arquivos.find((a) => a.id === 'copia1');
   assert.match(copia.nome, /^Backup Memória C Inf — /);
   assert.deepEqual(amb.drive.arquivos.filter((a) => a.lixo).map((a) => a.id), ['b0']);
+});
+
+// ---------- Dois links ----------
+
+test('doGet dados: sem chave, chave errada ou chave não configurada => a mesma recusa, sem dados nem cache', () => {
+  const RECUSA = { ok: false, erro: 'Acesso restrito' };
+  [undefined, '', '   '].forEach((guardada) => {
+    const amb = ambiente(guardada === undefined ? {} : { chaveGestor: guardada });
+    amb.post(AUTO);
+    amb.cache.set('dados', JSON.stringify({ ok: true, publico: { militares: [{ nomeGuerra: 'SILVA' }] } }));
+    [{ acao: 'dados' }, { acao: 'dados', chave: '' }, { acao: 'dados', chave: 'x' }, { acao: 'dados', chave: guardada },
+      { acao: 'dados', chave: 'null' }, { acao: 'dados', chave: 'undefined' }].forEach((p) => {
+      assert.deepEqual(amb.get(p), RECUSA, JSON.stringify(p));
+    });
+  });
+  const amb = ambiente({ chaveGestor: CHAVE_G });
+  amb.post(AUTO);
+  amb.cache.set('dados', JSON.stringify({ ok: true, doCache: true }));
+  [{ acao: 'dados' }, { acao: 'dados', chave: 'errada' }, { acao: 'dados', chave: CHAVE_G + ' ' }, { acao: 'dados', chave: CHAVE_G.slice(1) }]
+    .forEach((p) => { assert.deepEqual(amb.get(p), RECUSA); });
+  assert.equal(amb.get({ acao: 'dados', chave: CHAVE_G }).doCache, true);
+});
+
+test('doGet basico: público, só turmas e ano atual', () => {
+  const amb = ambiente();
+  amb.post(AUTO);
+  const d = amb.get({ acao: 'basico' });
+  assert.deepEqual(d, { ok: true, turmas: [{ ano: 1998, nome: 'Turma Teste' }], anoAtual: 2026 });
+});
+
+test('doPost: reenvio do autocadastro devolve a chave do próprio; com outro WhatsApp, não', () => {
+  const amb = ambiente();
+  const r1 = amb.post(AUTO);
+  const r2 = amb.post(AUTO);
+  assert.equal(r2.ok, true);
+  assert.deepEqual(r2.itens, []);
+  assert.deepEqual(r2.avisar, []);
+  assert.equal(r2.informanteChave, r1.informanteChave);
+  assert.equal(amb.linhas('Passagens').length, 2);
+  const intruso = JSON.parse(JSON.stringify(AUTO));
+  intruso.informante.whatsapp = '21900001111';
+  amb.post(Object.assign({}, intruso, { idEnvio: 'intruso-1' }));
+  const roubo = amb.post(Object.assign({}, AUTO, { idEnvio: 'intruso-1' }));
+  assert.equal(roubo.informanteChave, null);
+  const paraOutro = JSON.parse(JSON.stringify(AUTO));
+  paraOutro.informante.modo = 'PARA_OUTRO';
+  assert.equal(amb.post(paraOutro).informanteChave, null);
+});
+
+test('menu: mostrar link do gestor cria a chave uma vez; trocar invalida o link antigo e o cache', () => {
+  const amb = ambiente();
+  amb.post(AUTO);
+  amb.ctx.curadoriaMostrarLinkGestor();
+  const k1 = amb.props.get('CHAVE_GESTOR');
+  assert.match(k1, /^[0-9a-f]{32}$/);
+  assert.ok(amb.alertas[0].indexOf('https://cinf-instrucoes.github.io/memoria-instrutores-cinf/#gestor/' + k1) >= 0);
+  amb.ctx.curadoriaMostrarLinkGestor();
+  assert.equal(amb.props.get('CHAVE_GESTOR'), k1);
+  assert.equal(amb.get({ acao: 'dados', chave: k1 }).ok, true);
+  assert.ok(amb.cache.has('dados'));
+  amb.ui.resposta = 'NO';
+  amb.ctx.curadoriaTrocarChaveGestor();
+  assert.equal(amb.props.get('CHAVE_GESTOR'), k1);
+  amb.ui.resposta = 'YES';
+  amb.ctx.curadoriaTrocarChaveGestor();
+  const k2 = amb.props.get('CHAVE_GESTOR');
+  assert.notEqual(k2, k1);
+  assert.equal(amb.cache.has('dados'), false);
+  assert.ok(amb.alertas[amb.alertas.length - 1].indexOf('#gestor/' + k2) >= 0);
+  assert.equal(amb.get({ acao: 'dados', chave: k1 }).ok, false);
+  assert.equal(amb.get({ acao: 'dados', chave: k2 }).ok, true);
+});
+
+test('menu do gestor funciona sem interface (editor): mensagem vai para o registro de execução', () => {
+  const amb = ambiente({ semUi: true });
+  amb.ctx.curadoriaTrocarChaveGestor();
+  const k = amb.props.get('CHAVE_GESTOR');
+  assert.match(k, /^[0-9a-f]{32}$/);
+  assert.ok(amb.registro[0].indexOf('#gestor/' + k) >= 0);
 });

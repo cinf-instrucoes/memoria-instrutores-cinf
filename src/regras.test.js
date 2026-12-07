@@ -550,3 +550,64 @@ test('paraPublico: omite militares sem passagem visível', () => {
   const pub = r.paraPublico(e);
   assert.deepEqual(pub.militares.map((m) => m.chave), ['m1']);
 });
+
+// ---------- Dois links: nada de terceiros nas respostas; reenvio devolve a chave do próprio ----------
+
+const WA_OUTRO = '21911112222';
+const regInf = (chave, extra = {}) => ({ whatsapp: '55' + WA, chave, nomeGuerra: 'SILVA', turma: 1998, modo: 'PROPRIO', ...extra });
+
+test('reenvio_proprio_sem_chave_devolve_a_chave_do_informante', () => {
+  const e = congelar({ militares: [mil('m5', 'SILVA', 1998)], passagens: [], informantes: [regInf('m5')], idsEnvio: ['e1'],
+    whatsappDosEnvios: { e1: '55' + WA } });
+  const res = r.aplicarSubmissao(e, reg(inf(null, { nomeGuerra: 'SILVA', turma: 1998 }), [item({ nomeGuerra: 'SILVA', turma: 1998 })]), mkCtx());
+  assert.equal(res.ok, true);
+  assert.equal(res.informanteChave, 'm5');
+  assert.deepEqual([res.militaresNovos, res.passagensNovas, res.passagensAlteradas, res.informantesAtualizados, res.avisar, res.alertas, res.itens],
+    [[], [], [], [], [], [], []]);
+});
+
+test('reenvio_nao_devolve_chave_para_outro_modo_whatsapp_diferente_ou_ambiguo', () => {
+  const base5 = { militares: [], passagens: [], idsEnvio: ['e1'] };
+  const sub = (i) => reg(i, [item()]);
+  // PARA_OUTRO
+  let e = congelar({ ...base5, informantes: [regInf('m5')], whatsappDosEnvios: { e1: '55' + WA } });
+  assert.equal(r.aplicarSubmissao(e, sub(inf(null, { modo: 'PARA_OUTRO' })), mkCtx()).informanteChave, null);
+  // já tem chave: nada a recuperar
+  assert.equal(r.aplicarSubmissao(e, sub(inf('m9')), mkCtx()).informanteChave, null);
+  // o envio original foi de outro WhatsApp (alguém reusando um idEnvio para descobrir a chave de terceiros)
+  e = congelar({ ...base5, informantes: [regInf('m5')], whatsappDosEnvios: { e1: '55' + WA_OUTRO } });
+  assert.equal(r.aplicarSubmissao(e, sub(inf(null)), mkCtx()).informanteChave, null);
+  // sem o WhatsApp do envio original
+  e = congelar({ ...base5, informantes: [regInf('m5')] });
+  assert.equal(r.aplicarSubmissao(e, sub(inf(null)), mkCtx()).informanteChave, null);
+  // WhatsApp desconhecido
+  e = congelar({ ...base5, informantes: [regInf('m5', { whatsapp: '55' + WA_OUTRO })], whatsappDosEnvios: { e1: '55' + WA } });
+  assert.equal(r.aplicarSubmissao(e, sub(inf(null)), mkCtx()).informanteChave, null);
+  // registro PARA_OUTRO não conta; duas chaves para o mesmo WhatsApp: ambíguo
+  e = congelar({ ...base5, informantes: [regInf('m5', { modo: 'PARA_OUTRO' })], whatsappDosEnvios: { e1: '55' + WA } });
+  assert.equal(r.aplicarSubmissao(e, sub(inf(null)), mkCtx()).informanteChave, null);
+  e = congelar({ ...base5, informantes: [regInf('m5'), regInf('m6')], whatsappDosEnvios: { e1: '55' + WA } });
+  assert.equal(r.aplicarSubmissao(e, sub(inf(null)), mkCtx()).informanteChave, null);
+  e = congelar({ ...base5, informantes: [regInf('m5'), regInf('m5'), regInf(null)], whatsappDosEnvios: { e1: '55' + WA } });
+  assert.equal(r.aplicarSubmissao(e, sub(inf(null)), mkCtx()).informanteChave, 'm5');
+});
+
+test('colega_progressao_contra_dados_confirmados_nao_revela_anos_de_terceiros', () => {
+  // LIMA (m2) confirmado como Maj em 2010; um estranho diz Cap em 2011.
+  const e = est({ militares: [mil('m2', 'LIMA')], passagens: [pas('x1', 'm2', 2010, 'CONFIRMADO', { postos: ['Maj'] })] });
+  const res = r.aplicarSubmissao(e, reg(inf(null, { modo: 'PARA_OUTRO', whatsapp: WA_OUTRO }), [item({ ano: 2011 })]), mkCtx());
+  assert.equal(res.itens[0].ok, true);
+  assert.deepEqual(res.itens[0].erros, []);
+  assert.doesNotMatch(JSON.stringify(res.itens), /2010|Maj/);
+  assert.equal(res.passagensNovas.length, 1);
+  assert.equal(res.passagensNovas[0].chave, 'm2');
+  assert.ok(res.alertas.some((a) => a.tipo === 'PROGRESSAO_INCOERENTE' && /m2/.test(a.detalhe)));
+});
+
+test('colega_igual_sem_poder_corroborar_nao_gera_aviso', () => {
+  const e = base();
+  const res = r.aplicarSubmissao(e, reg(inf(null, { modo: 'PARA_OUTRO', whatsapp: WA_OUTRO }), [item()]), mkCtx());
+  assert.equal(res.itens[0].ok, true);
+  assert.deepEqual(res.itens[0].avisos, []);
+  assert.equal(res.passagensAlteradas.length, 0);
+});

@@ -113,12 +113,15 @@ function criarTrabalho(estado, ctx) {
 }
 
 // Regra 5: tenta corroborar; devolve null se aplicada, ou o motivo do aviso.
-function corroborar(trab, p, quem, chaveInf) {
+// silenciarInelegivel: no REGISTRAR o aviso "só pode corroborar quem..." revelaria que um terceiro já registrou
+// este colega neste ano com os mesmos valores; ali a tentativa é descartada em silêncio.
+function corroborar(trab, p, quem, chaveInf, silenciarInelegivel) {
   const ano = p.ano;
   if (p.informadoPor === quem) return 'Você mesmo informou o registro de ' + ano + '; não é possível corroborá-lo.';
   if (chaveInf && chaveInf === p.chave) return 'O registro de ' + ano + ' é seu; use o link de confirmação.';
   if (p.corroboradoPor.indexOf(quem) >= 0) return 'Você já havia corroborado o registro de ' + ano + '.';
   if (!podeCorroborar(chaveInf, ano, trab.todas())) {
+    if (silenciarInelegivel) return null;
     return 'Só pode corroborar o registro de ' + ano + ' quem foi instrutor em ' + (ano - 1) + ', ' + ano + ' ou ' + (ano + 1) + '.';
   }
   const c = trab.alterar(p);
@@ -195,11 +198,19 @@ function aplicarRegistrar(estado, sub, ctx, res, trab) {
     if (!grupos.has(x.alvo)) grupos.set(x.alvo, []);
     grupos.get(x.alvo).push(x);
   });
+  // Para um terceiro, o confronto com os dados já confirmados não volta na resposta (revelaria anos e postos de
+  // outra pessoa): o envio segue e os curadores recebem um alerta.
   grupos.forEach((xs, alvo) => {
     const chave = typeof alvo === 'string' ? alvo : null;
+    const doProprio = xs.some((x) => x.proprio);
     const confirmadas = chave ? estado.passagens.filter((p) => p.chave === chave && p.status === 'CONFIRMADO') : [];
-    const erros = validarProgressao(confirmadas.concat(xs.map((x) => x.item)));
-    if (erros.length) xs.forEach((x) => { x.r.erros.push.apply(x.r.erros, erros); });
+    const enviados = xs.map((x) => x.item);
+    const erros = validarProgressao((doProprio ? confirmadas : []).concat(enviados));
+    if (erros.length) { xs.forEach((x) => { x.r.erros.push.apply(x.r.erros, erros); }); return; }
+    if (!doProprio && confirmadas.length && validarProgressao(confirmadas.concat(enviados)).length) {
+      res.alertas.push({ tipo: 'PROGRESSAO_INCOERENTE', detalhe: 'Envio de terceiro para ' + chave + ' (' +
+        enviados.map((i) => i.postos.join('/') + ' em ' + i.ano).join(', ') + ') não combina com os postos já confirmados.' });
+    }
   });
   const validos = info.filter((x) => !x.r.erros.length);
 
@@ -256,7 +267,7 @@ function aplicarRegistrar(estado, sub, ctx, res, trab) {
         c.confirmadoPor = 'AUTODECLARADO';
         autoconfirmou = true;
       } else {
-        const aviso = corroborar(trab, igual, quem, chaveInf);
+        const aviso = corroborar(trab, igual, quem, chaveInf, true);
         if (aviso) r.avisos.push(aviso);
       }
       return;
@@ -296,10 +307,29 @@ function aplicarRegistrar(estado, sub, ctx, res, trab) {
   return proprioModo ? informanteChave : inf.chave || null;
 }
 
+// Reenvio (idEnvio já gravado) de um autocadastro cuja resposta se perdeu: devolve a chave do próprio informante,
+// achada pelo WhatsApp normalizado. Só se o envio original veio do mesmo WhatsApp (whatsappDosEnvios, lido do Log):
+// assim ninguém reusa um idEnvio próprio com o WhatsApp de outra pessoa para descobrir a chave dela.
+function chaveNoReenvio(estado, sub) {
+  const inf = sub.informante || {};
+  if (inf.modo !== 'PROPRIO' || inf.chave) return null;
+  const wa = normalizarWhatsApp(inf.whatsapp);
+  const original = (estado.whatsappDosEnvios || {})[sub.idEnvio];
+  if (!wa || !original || original !== wa) return null;
+  const chaves = [];
+  estado.informantes.forEach((reg) => {
+    if (reg.modo === 'PROPRIO' && reg.chave && normalizarWhatsApp(reg.whatsapp) === wa && chaves.indexOf(reg.chave) < 0) chaves.push(reg.chave);
+  });
+  return chaves.length === 1 ? chaves[0] : null;
+}
+
 function aplicarSubmissao(estado, sub, ctx) {
   const res = resultadoVazio();
-  // Regra 1: idempotência.
-  if (estado.idsEnvio.indexOf(sub.idEnvio) >= 0) return res;
+  // Regra 1: idempotência. Nada é aplicado; só a chave do próprio informante pode voltar.
+  if (estado.idsEnvio.indexOf(sub.idEnvio) >= 0) {
+    res.informanteChave = chaveNoReenvio(estado, sub);
+    return res;
+  }
   // Regra 2: WhatsApp.
   const inf = sub.informante || {};
   const wa = normalizarWhatsApp(inf.whatsapp);
@@ -461,7 +491,7 @@ const SEP_LISTA = /[\/,;|]/;
 
 function normalizarEstado(bruto) {
   const b = bruto || {};
-  return {
+  const e = {
     militares: (b.militares || []).map((m) => Object.assign({}, m, { turma: numeroOuNulo(m.turma) })),
     passagens: (b.passagens || []).map((p) => Object.assign({}, p, {
       ano: numeroOuNulo(p.ano), postos: listaDe(p.postos, SEP_LISTA), funcoes: listaDe(p.funcoes, SEP_LISTA),
@@ -470,6 +500,9 @@ function normalizarEstado(bruto) {
     informantes: (b.informantes || []).map((i) => Object.assign({}, i, { turma: numeroOuNulo(i.turma) })),
     idsEnvio: listaDe(b.idsEnvio, /[;,|]/)
   };
+  // Opcional: idEnvio -> WhatsApp normalizado do envio original (só para o reenvio; ver chaveNoReenvio).
+  if (b.whatsappDosEnvios && typeof b.whatsappDosEnvios === 'object') e.whatsappDosEnvios = Object.assign({}, b.whatsappDosEnvios);
+  return e;
 }
 
 function normalizarSubmissao(bruta) {

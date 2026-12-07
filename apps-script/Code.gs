@@ -101,10 +101,24 @@ function travarMenu_() {
 
 // ---------- Web App ----------
 
+// Chave do painel do gestor: só em Script Properties (CHAVE_GESTOR), nunca no repositório nem no registro de execução.
+function chaveGestor_() {
+  return PropertiesService.getScriptProperties().getProperty('CHAVE_GESTOR');
+}
+
+function definirNovaChaveGestor_() {
+  const chave = novaChaveGestor(() => Utilities.getUuid());
+  PropertiesService.getScriptProperties().setProperty('CHAVE_GESTOR', chave);
+  invalidarCache_();
+  return chave;
+}
+
 function doGet(e) {
   const p = (e && e.parameter) || {};
   try {
     if (p.acao === 'dados') {
+      // A chave é conferida antes de qualquer leitura (inclusive do cache).
+      if (!chaveGestorValida(p.chave, chaveGestor_())) return json_(respostaAcessoRestrito());
       const cache = CacheService.getScriptCache();
       const guardado = cache.get(CHAVE_CACHE_DADOS_);
       if (guardado) return json_(guardado);
@@ -112,6 +126,7 @@ function doGet(e) {
       try { cache.put(CHAVE_CACHE_DADOS_, texto, SEGUNDOS_CACHE_DADOS_); } catch (err) { /* acima de 100 KB: sem cache */ }
       return json_(texto);
     }
+    if (p.acao === 'basico') return json_(respostaBasico(aba_('Turmas').getDataRange().getValues(), anoAtual_()));
     if (p.acao === 'confirmacao') return json_(respostaConfirmacao(lerEstado_(), p.token));
     return json_({ ok: false, erro: 'Ação desconhecida' });
   } catch (err) {
@@ -141,7 +156,7 @@ function doPost(e) {
       plano = [{ aba: 'Log', tipo: 'anexar', objeto: linhaDeLog(sub, res, agora, conteudo) }];
     } else {
       const abas = lerAbas_();
-      res = processarSubmissao(estadoDasAbas(abas), sub, novoCtx_(agora));
+      res = processarSubmissao(estadoDasAbas(abas), sub, novoCtx_(agora), abas.Log);
       plano = planoDeGravacao(abas, res, sub, agora, conteudo);
     }
     executarPlano_(plano);
@@ -168,6 +183,9 @@ function onOpen() {
     .addItem('Rejeitar linhas selecionadas', 'curadoriaRejeitar')
     .addItem('Mesclar 2 militares selecionados', 'curadoriaMesclar')
     .addItem('Marcar alerta como resolvido', 'curadoriaResolverAlerta')
+    .addSeparator()
+    .addItem('Mostrar link do gestor', 'curadoriaMostrarLinkGestor')
+    .addItem('Trocar chave do gestor', 'curadoriaTrocarChaveGestor')
     .addSeparator()
     .addItem('Preparar planilha (abas e cabeçalhos)', 'prepararPlanilha')
     .addItem('Instalar backup diário', 'instalarGatilhoBackup')
@@ -242,6 +260,27 @@ function curadoriaMesclar() {
   }
   ui.alert('Mescla feita: ' + n + ' linha(s) atualizada(s), incluindo as referências a ' + remover.chave +
     '. A linha de ' + remover.chave + ' continua na aba Militares, sem passagens (não aparece no site).');
+}
+
+// ---------- Link do gestor ----------
+
+// Mostra o link do painel do gestor; se ainda não há chave, cria uma.
+function curadoriaMostrarLinkGestor() {
+  const atual = chaveGestor_();
+  const chave = chaveGestorValida(atual, atual) ? atual : definirNovaChaveGestor_();
+  mostrar_('Link do painel do gestor (não divulgue):\n\n' + linkGestor(chave) +
+    '\n\nQuem tiver este link vê o registro completo. Para cancelar o link, use Curadoria > Trocar chave do gestor.');
+}
+
+// Troca a chave: o link antigo deixa de funcionar na hora.
+function curadoriaTrocarChaveGestor() {
+  try {
+    const ui = SpreadsheetApp.getUi();
+    const ok = ui.alert('Trocar chave do gestor', 'O link atual do painel do gestor vai parar de funcionar. Continuar?', ui.ButtonSet.YES_NO);
+    if (ok !== ui.Button.YES) return;
+  } catch (e) { /* sem interface (rodando pelo editor): segue sem perguntar */ }
+  const chave = definirNovaChaveGestor_();
+  mostrar_('Chave trocada. O link antigo não funciona mais. Novo link do painel do gestor (não divulgue):\n\n' + linkGestor(chave));
 }
 
 // ---------- Implantação e backup ----------

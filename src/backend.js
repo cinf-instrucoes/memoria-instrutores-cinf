@@ -170,6 +170,36 @@ function turmasDasLinhas(valores) {
     .sort((a, b) => a.ano - b.ano);
 }
 
+// GET público (?acao=basico): só o que o formulário precisa. Nada do registro.
+function respostaBasico(valoresTurmas, anoAtual) {
+  return { ok: true, turmas: turmasDasLinhas(valoresTurmas), anoAtual };
+}
+
+// Recusa do ?acao=dados: a mesma para chave ausente, errada ou não configurada (não indica se existe chave).
+function respostaAcessoRestrito() {
+  return { ok: false, erro: 'Acesso restrito' };
+}
+
+// A chave do gestor (Script Property CHAVE_GESTOR) confere? Sem chave guardada (ou vazia), ninguém entra.
+function chaveGestorValida(informada, guardada) {
+  if (typeof guardada !== 'string' || guardada.trim() === '') return false;
+  return typeof informada === 'string' && informada === guardada;
+}
+
+// Nova chave do gestor: hexadecimal de um UUID aleatório (Utilities.getUuid no Apps Script), 32 caracteres.
+function novaChaveGestor(uuid) {
+  const k = String(uuid()).replace(/-/g, '').toLowerCase();
+  if (!/^[0-9a-f]{24,}$/.test(k)) throw new Error('Não foi possível gerar a chave do gestor');
+  return k;
+}
+
+const URL_GESTOR = 'https://cinf-instrucoes.github.io/memoria-instrutores-cinf/#gestor/';
+
+function linkGestor(chave) {
+  return URL_GESTOR + encodeURIComponent(chave);
+}
+
+// Só para o painel do gestor (o Code.gs confere a chave antes).
 function respostaDados(estado, valoresTurmas, anoAtual) {
   return { ok: true, publico: paraPublico(estado), turmas: turmasDasLinhas(valoresTurmas), anoAtual };
 }
@@ -207,7 +237,27 @@ function alertaChaveComOutroWhatsApp(estado, sub, res) {
     detalhe: 'Militar ' + chave + ' usado em modo próprio por um WhatsApp diferente do já registrado para ele (envio ' + sub.idEnvio + ')' };
 }
 
-function processarSubmissao(estado, sub, ctx) {
+// WhatsApp normalizado de um envio aceito no Log (o json gravado é o corpo original), ou null.
+function whatsappDoEnvio(valoresLog, idEnvio) {
+  if (!valoresLog || !idEnvio) return null;
+  const linha = linhasParaObjetos(valoresLog).find((l) => l.idEnvio === idEnvio && envioAceito(l.resultado));
+  if (!linha) return null;
+  try {
+    const corpo = JSON.parse(linha.json);
+    return normalizarWhatsApp(corpo && corpo.informante && corpo.informante.whatsapp);
+  } catch (err) {
+    return null;
+  }
+}
+
+// valoresLog (opcional): a aba Log, para o reenvio de um idEnvio já gravado devolver a chave a quem o mandou.
+function processarSubmissao(estado, sub, ctx, valoresLog) {
+  if (sub && estado.idsEnvio.indexOf(sub.idEnvio) >= 0 && valoresLog) {
+    const wa = whatsappDoEnvio(valoresLog, sub.idEnvio);
+    const mapa = {};
+    if (wa) mapa[sub.idEnvio] = wa;
+    estado = Object.assign({}, estado, { whatsappDosEnvios: mapa });
+  }
   const res = aplicarSubmissao(estado, sub, ctx);
   const extra = alertaChaveComOutroWhatsApp(estado, sub, res);
   if (extra) res.alertas = res.alertas.concat([extra]);
@@ -311,6 +361,6 @@ function backupsParaApagar(arquivos, manter, prefixo) {
 
 if (typeof module !== 'undefined') module.exports = {
   CABECALHOS, LIMITE_CELULA, LIMITE_LOG_RECUSADO, LIMITES_ENVIO, linhasParaObjetos, estadoDasAbas, objetoParaLinha, interpretarPost, respostaPublica,
-  respostaDados, respostaConfirmacao, criarCtx, processarSubmissao, linhaDeLog, planoDeGravacao, alteracaoCuradoria,
+  respostaDados, respostaBasico, respostaAcessoRestrito, chaveGestorValida, novaChaveGestor, linkGestor, respostaConfirmacao, criarCtx, processarSubmissao, linhaDeLog, planoDeGravacao, alteracaoCuradoria,
   planoMescla, backupsParaApagar
 };

@@ -57,7 +57,7 @@ test('nenhum nome top-level é declarado em dois arquivos', () => {
 
 test('auxiliares do Code.gs terminam com _ (exceto pontos de entrada, menu e gatilhos)', () => {
   const publicos = ['doGet', 'doPost', 'onOpen', 'curadoriaAprovar', 'curadoriaRejeitar', 'curadoriaMesclar',
-    'curadoriaResolverAlerta', 'criarBackupDiario', 'prepararPlanilha', 'instalarGatilhoBackup'];
+    'curadoriaResolverAlerta', 'curadoriaMostrarLinkGestor', 'curadoriaTrocarChaveGestor', 'criarBackupDiario', 'prepararPlanilha', 'instalarGatilhoBackup'];
   const re = /^(?:function|const|let|var)\s+([A-Za-z_$][\w$]*)/gm;
   let m;
   const src = fonte(CODE_GS);
