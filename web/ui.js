@@ -1,6 +1,7 @@
 // Componentes: o único lugar que cria elementos do DOM. Todo texto entra por textContent/createTextNode.
 const ui = (function () {
   const RODAPE = 'Iniciativa de ex-instrutores · registro colaborativo, não oficial';
+  const MARCA = 'ESAO · CURSO DE INFANTARIA';
 
   function anexar(pai, filho) {
     if (filho === null || filho === undefined || filho === false) return;
@@ -92,7 +93,7 @@ const ui = (function () {
 
   function ficha(titulo, filhos) {
     return el('section', { class: 'ficha' },
-      titulo ? el('h2', { class: 'rotulo-secao' }, el('span', { class: 'marcador', 'aria-hidden': 'true' }, '▸'), titulo) : null,
+      titulo ? el('h2', { class: 'rotulo-secao' }, titulo) : null,
       filhos);
   }
 
@@ -121,16 +122,28 @@ const ui = (function () {
     return el('div', { class: 'lacuna' }, el('span', { class: 'lacuna-texto' }, '⚠ ' + texto), acao || null);
   }
 
+  // Ação secundária: linha numerada ("02 Lembrar de colegas"), separada das outras por filetes.
+  function listaAcoes(itens) {
+    return el('div', { class: 'lista-acoes' }, itens.map((it) =>
+      el('button', { type: 'button', class: 'acao-linha', onclick: () => it.onClick() },
+        el('span', { class: 'acao-num', 'aria-hidden': 'true' }, it.numero),
+        el('span', { class: 'acao-texto' }, it.texto),
+        el('span', { class: 'acao-seta', 'aria-hidden': 'true' }, '→'))));
+  }
+
+  // o.marca / o.direita: barra do topo (padrão: ESAO · CURSO DE INFANTARIA + etapa); o.rodape: texto do rodapé;
+  // o.larga: tela de duas colunas em telas largas.
   function tela(o) {
+    const direita = o.direita || (o.etapa ? 'ETAPA ' + o.etapa[0] + '/' + o.etapa[1] : null);
     const barra = el('header', { class: 'barra-topo' },
-      el('span', { class: 'marca' }, 'Memória dos Instrutores · C Inf'),
-      o.etapa ? el('span', { class: 'etapa' }, 'ETAPA ' + o.etapa[0] + '/' + o.etapa[1]) : null);
+      el('span', { class: 'marca' }, o.marca || MARCA),
+      direita ? el('span', { class: 'etapa' }, direita) : null);
     const conteudo = el('main', { class: 'conteudo' },
       o.voltar ? botao('‹ Voltar', o.voltar, { tipo: 'voltar' }) : null,
       o.titulo ? el('h1', { class: 'titulo', tabindex: '-1' }, o.titulo) : null,
       o.corpo);
-    return el('div', { class: 'tela' }, barra, conteudo,
-      el('footer', { class: 'rodape' }, RODAPE),
+    return el('div', { class: 'tela' + (o.larga ? ' tela-larga' : '') }, barra, conteudo,
+      el('footer', { class: 'rodape' }, o.rodape || RODAPE),
       o.acao ? el('div', { class: 'barra-acao' }, o.acao) : null);
   }
 
@@ -149,5 +162,5 @@ const ui = (function () {
     }
   }
 
-  return { RODAPE, el, tela, botao, escolhas, campo, ficha, selo, erro, aviso, carregando, linha, divisor, lacuna, montar };
+  return { RODAPE, MARCA, el, tela, listaAcoes, botao, escolhas, campo, ficha, selo, erro, aviso, carregando, linha, divisor, lacuna, montar };
 })();
