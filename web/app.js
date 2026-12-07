@@ -67,23 +67,36 @@
     }
   };
 
-  // localStorage com reserva em memória: sem storage (modo privado, navegador do WhatsApp) os dados
+  // Armazenamento com reserva em memória: sem storage (modo privado, navegador do WhatsApp) os dados
   // ainda passam entre telas durante a visita. get lê a memória (última escrita) e depois o storage.
+  // Rascunhos, acúmulo de envios, tela de sucesso e retorno ficam só NESTA ABA (sessionStorage): sobrevivem ao F5
+  // e à volta do WhatsApp, mas outra aba ou outra pessoa no mesmo aparelho não os vê, e somem ao fechar a aba.
+  const DA_ABA = /^cinf\.(rascunho\.|colegas\.acumulo\.|sucesso$|retorno$)/;
+  function sessaoOuNull() {
+    try { return window.sessionStorage || null; } catch (e) { return null; }
+  }
   const base = criarArmazenamento(storageOuNull());
+  const aba = criarArmazenamento(sessaoOuNull());
+  const loja = (chave) => (DA_ABA.test(chave) ? aba : base);
+  // Versões anteriores guardavam rascunhos no localStorage (compartilhado entre abas): apaga o que sobrou.
+  try {
+    const ls = storageOuNull();
+    if (ls) Object.keys(ls).filter((k) => DA_ABA.test(k)).forEach((k) => ls.removeItem(k));
+  } catch (e) { /* storage indisponível */ }
   const memoria = new Map();
   C.local = {
     get(chave) {
       // A memória é a última escrita desta aba: tem prioridade sobre o storage (que pode ter falhado ao gravar).
       if (memoria.has(chave)) return JSON.parse(memoria.get(chave));
-      return base.get(chave);
+      return loja(chave).get(chave);
     },
     set(chave, valor) {
       const txt = JSON.stringify(valor);
       if (txt === undefined) return;
       memoria.set(chave, txt);
-      base.set(chave, valor);
+      loja(chave).set(chave, valor);
     },
-    remover(chave) { memoria.delete(chave); base.remover(chave); }
+    remover(chave) { memoria.delete(chave); loja(chave).remover(chave); }
   };
   // REGRA DE IDENTIDADE (F4/F5): a pessoa está identificada neste aparelho se e só se informante.chave != null.
   // `modo` NÃO prova identidade. Um envio PARA_OUTRO nunca sobrescreve um registro que já tenha chave;
