@@ -129,7 +129,7 @@ test('doPost: autocadastro grava, responde só a whitelist e é idempotente', ()
   assert.equal(r.ok, true);
   assert.deepEqual(Object.keys(r).sort(), ['avisar', 'avisos', 'erros', 'informanteChave', 'itens', 'ok']);
   assert.match(r.informanteChave, /^m_[0-9a-f]{10}$/);
-  assert.equal(r.avisar.length, 1);
+  assert.deepEqual(r.avisar, []);
   assert.equal(amb.cache.has('dados'), false);
   const ps = amb.linhas('Passagens');
   assert.equal(ps.length, 2);
@@ -205,7 +205,7 @@ test('doGet confirmacao: token válido e inválido; ação desconhecida', () => 
   const amb = ambiente();
   const r = amb.post(AUTO);
   const lima = amb.linhas('Militares').find((m) => m.nome_guerra === 'LIMA');
-  assert.equal(r.avisar[0].token, lima.token);
+  assert.deepEqual(r.avisar, []); // o link pessoal não sai na resposta do POST
   const c = amb.get({ acao: 'confirmacao', token: lima.token });
   assert.equal(c.ok, true);
   assert.deepEqual(Object.keys(c.militar).sort(), ['chave', 'nomeGuerra', 'turma']);

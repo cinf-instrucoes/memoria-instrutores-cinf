@@ -59,11 +59,11 @@
       const novaLinha = (extra) => Object.assign({ nomeGuerra: '', posto: postoPadrao, funcao: 'INSTRUTOR', turma: null }, extra);
       const vazia = (l) => !String(l.nomeGuerra).trim() && l.estado !== 'GRAVADA';
 
-      // O rascunho vale 24 h neste aparelho (aparelho compartilhado: não deixar nomes digitados para sempre).
+      // O rascunho vale 6 h neste aparelho (aparelho compartilhado: não deixar nomes digitados para sempre).
       function carregarLinhas() {
         const guardado = C.local.get(chaveRascunho(ano));
         const v = Array.isArray(guardado) ? guardado
-          : (guardado && Array.isArray(guardado.linhas) && Date.now() - guardado.em < 86400000 ? guardado.linhas : null);
+          : (guardado && Array.isArray(guardado.linhas) && Date.now() - guardado.em < 21600000 ? guardado.linhas : null);
         if (!v) { if (guardado) C.local.remover(chaveRascunho(ano)); return []; }
         return v.filter((x) => x && typeof x === 'object').map((x) => {
           const l = novaLinha({

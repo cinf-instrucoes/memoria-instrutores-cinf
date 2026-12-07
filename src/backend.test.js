@@ -114,8 +114,8 @@ test('respostaPublica só devolve a whitelist', () => {
     informantesAtualizados: [{ whatsapp: '55' }], alertas: [{ tipo: 'X' }] };
   const r = b.respostaPublica(res);
   assert.deepEqual(Object.keys(r).sort(), ['avisar', 'avisos', 'erros', 'informanteChave', 'itens', 'ok']);
-  assert.deepEqual(r.avisar, [{ rotulo: 'Cap LIMA', token: 't1' }]);
-  assert.doesNotMatch(JSON.stringify(r), /whatsapp|militaresNovos|alertas/);
+  assert.deepEqual(r.avisar, []);
+  assert.doesNotMatch(JSON.stringify(r), /whatsapp|militaresNovos|alertas|t1/);
 });
 
 test('respostaDados: público, turmas ordenadas e anoAtual; sem dados privados', () => {
@@ -457,11 +457,8 @@ test('resposta do POST a um estranho não revela nada de outros militares', () =
   assert.deepEqual(r.erros, []);
   assert.deepEqual(r.avisos, []);
   r.itens.forEach((i) => { assert.equal(i.ok, true); assert.deepEqual(i.erros, []); });
-  // Só o colega criado por este envio volta em avisar (por desenho, com o token dele).
-  assert.equal(r.avisar.length, 1);
-  assert.match(r.avisar[0].rotulo, /BRITO/);
-  const novo = res.militaresNovos.find((m) => m.nomeGuerra === 'BRITO');
-  assert.equal(r.avisar[0].token, novo.token);
+  // Nenhum colega volta em avisar: novo ou já lembrado, a resposta é a mesma.
+  assert.deepEqual(r.avisar, []);
   // As incoerências vão só para a aba Alertas.
   assert.ok(res.alertas.some((a) => a.tipo === 'PROGRESSAO_INCOERENTE'));
 });

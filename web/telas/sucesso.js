@@ -15,8 +15,8 @@ window.TelaSucesso = {
     const listaEl = ui.el('div', { class: 'pilha' });
 
     function limpar(c) { while (c.firstChild) c.removeChild(c.firstChild); }
-    // Com link pessoal só para quem é novo no registro; os demais recebem o link geral (quem avisa não vê a diferença).
-    const linkAviso = (a) => linkWhatsApp(textoPedidoConfirmacao(a.rotulo, a.token ? urlConfirmacao(C.URL_SITE, a.token) : C.URL_SITE));
+    // Link geral para todos: um link pessoal só para quem é novo mostraria a quem avisa quem já tinha sido lembrado.
+    const linkAviso = (a) => linkWhatsApp(textoPedidoConfirmacao(a.rotulo, C.URL_SITE));
 
     function avisar(a) {
       // Grava antes de abrir: o link (âncora real, target _blank) abre depois deste handler.

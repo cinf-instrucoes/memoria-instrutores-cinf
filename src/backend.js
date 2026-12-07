@@ -160,7 +160,9 @@ function respostaPublica(res) {
     avisos: (res.avisos || []).slice(),
     itens: (res.itens || []).map((i) => ({ indice: i.indice, ok: i.ok, erros: (i.erros || []).slice(), avisos: (i.avisos || []).slice() })),
     informanteChave: res.informanteChave || null,
-    avisar: (res.avisar || []).map((a) => ({ rotulo: a.rotulo, token: a.token }))
+    // Sempre vazio: quem preenche avisa os colegas com o link geral do site. Devolver tokens só de quem é novo
+    // revelaria quem já tinha sido lembrado por outra pessoa.
+    avisar: []
   };
 }
 

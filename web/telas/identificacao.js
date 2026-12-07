@@ -3,7 +3,7 @@
 window.RegistroRascunho = (function () {
   const C = window.CINF;
   const CHAVE = 'cinf.rascunho.autocadastro';
-  const VALIDADE_MS = 24 * 3600 * 1000; // rascunho esquecido num aparelho compartilhado some em 24 h
+  const VALIDADE_MS = 6 * 3600 * 1000; // rascunho esquecido num aparelho compartilhado some em 6 h
   // 'existe' só aparece em rascunhos antigos (o passo "É você?" saiu); é tratado como 'dados'.
   const ETAPAS = { quem: 1, dados: 2, voce: 2, existe: 2, periodo: 3, posto: 4, funcao: 5, confira: 6 };
   const PASSOS_IDENTIFICACAO = ['quem', 'dados', 'voce', 'existe'];
