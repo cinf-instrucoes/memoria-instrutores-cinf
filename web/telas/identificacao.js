@@ -1,8 +1,9 @@
-// Passos 1-2 do autocadastro: para quem é o registro e quem é a pessoa (inclui "É você?" quando o nome já existe).
-// Também guarda o rascunho compartilhado com a tela de autocadastro (passos 3-6).
+// Passos 1-2 do autocadastro: para quem é o registro e quem é a pessoa. Não consulta quem já está no registro:
+// o servidor decide (mesmo nome e turma = mesmo militar). Também guarda o rascunho compartilhado com a tela de autocadastro (passos 3-6).
 window.RegistroRascunho = (function () {
   const C = window.CINF;
   const CHAVE = 'cinf.rascunho.autocadastro';
+  // 'existe' só aparece em rascunhos antigos (o passo "É você?" saiu); é tratado como 'dados'.
   const ETAPAS = { quem: 1, dados: 2, voce: 2, existe: 2, periodo: 3, posto: 4, funcao: 5, confira: 6 };
   const PASSOS_IDENTIFICACAO = ['quem', 'dados', 'voce', 'existe'];
   let pularAviso = false;
@@ -36,11 +37,11 @@ window.RegistroRascunho = (function () {
   // Quem é o assunto do registro: o próprio informante ou o colega.
   function sujeito(r) { return r.modo === 'PARA_OUTRO' ? r.colega : r.eu; }
 
-  // Dados do registro; se a rede falhar a página segue sem turmas nem verificação de nome repetido.
+  // Só turmas e ano atual (público). Se a rede falhar, a página segue sem os nomes das turmas.
   function dados() {
-    return C.api.dados().then(
-      (d) => ({ publico: d.publico, turmas: d.turmas || [], anoAtual: d.anoAtual, ok: true }),
-      () => ({ publico: null, turmas: [], anoAtual: new Date().getFullYear(), ok: false }));
+    return C.api.basico().then(
+      (d) => ({ turmas: Array.isArray(d.turmas) ? d.turmas : [], anoAtual: Number.isInteger(d.anoAtual) ? d.anoAtual : new Date().getFullYear(), ok: true }),
+      () => ({ turmas: [], anoAtual: new Date().getFullYear(), ok: false }));
   }
 
   function anosEntre(de, ate) { const l = []; for (let a = de; a <= ate; a++) l.push(a); return l; }
@@ -72,16 +73,16 @@ window.TelaIdentificacao = {
       else if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     }
 
-    function achar(k) {
-      const p = r[k];
-      if (!d || !d.publico || p.chave || p.turma === null || !String(p.nomeGuerra).trim()) return null;
-      const m = identidadeExistente(String(p.nomeGuerra).trim(), p.turma, d.publico);
-      return m && m.chave !== p.recusou ? m : null;
+    // A identidade guardada neste aparelho vale só se nome e turma continuam os mesmos.
+    function chaveDoAparelho(p) {
+      const inf = C.informante();
+      if (!inf || typeof inf !== 'object' || !inf.chave) return null;
+      const turma = inf.turma === null || inf.turma === undefined || inf.turma === '' ? null : Number(inf.turma);
+      return chaveNome(inf.nomeGuerra || '') === chaveNome(p.nomeGuerra) && turma === p.turma ? inf.chave : null;
     }
 
-    // Depois dos dados de uma pessoa: pergunta "É você?" se o nome já existe; senão segue.
+    // Depois dos dados de uma pessoa: do colega vai para "E você?"; da própria pessoa, para o período.
     function depoisDe(k) {
-      if (achar(k)) { r.existeDe = k; irPara('existe'); return; }
       if (k === 'colega') { irPara('voce'); return; }
       r.passo = 'periodo'; R.salvar(r); C.ir('#autocadastro');
     }
@@ -109,13 +110,13 @@ window.TelaIdentificacao = {
       campos.push(ui.campo({
         id: k + '-nome', rotulo: 'Nome de guerra', tipo: 'text', maxlength: 200, valor: p.nomeGuerra, erro: erros.nome,
         nota: 'Só o nome de guerra, sem posto.',
-        onInput: (v) => { p.nomeGuerra = v; p.chave = null; p.decisao = null; p.recusou = null; gravar(); },
+        onInput: (v) => { p.nomeGuerra = v; p.chave = null; gravar(); },
         onEnter: () => foco(campos, 0)
       }));
       campos.push(ui.campo({
         id: k + '-turma', rotulo: 'Ano em que foi declarado Aspirante', tipo: 'select', opcoes: opcoesTurma,
         valor: p.turma === null ? '' : p.turma, erro: erros.turma,
-        onInput: (v) => { p.turma = v === '' ? null : Number(v); p.chave = null; p.decisao = null; p.recusou = null; gravar(); }
+        onInput: (v) => { p.turma = v === '' ? null : Number(v); p.chave = null; gravar(); }
       }));
       if (o.pedeWhatsApp) {
         campos.push(ui.campo({
@@ -133,51 +134,13 @@ window.TelaIdentificacao = {
         erros = e;
         if (Object.keys(e).length) { desenhar(); return; }
         p.nomeGuerra = String(p.nomeGuerra).trim();
+        if (k === 'eu') p.chave = chaveDoAparelho(p);
         gravar();
         depoisDe(k);
       }
       ui.montar(raiz, ui.tela({
         etapa: [2, 6], voltar: o.voltar, titulo: o.titulo,
         corpo: [ui.ficha(null, campos)], acao: ui.botao('Continuar', continuar)
-      }));
-    }
-
-    function passoExiste() {
-      const k = r.existeDe;
-      const p = r[k];
-      const m = achar(k);
-      if (!m) { depoisDe(k); return; }
-      const proprio = k === 'eu';
-      const anos = m.anos.length ? ', instrutor em ' + R.juntar(m.anos) : '';
-      const pergunta = 'Já existe ' + m.rotulo + anos + '. ' + (proprio ? 'É você?' : 'É essa pessoa?');
-      const extra = ui.el('div', null);
-      const btn = ui.botao('Continuar', () => {
-        if (p.decisao === 'SIM') { p.chave = m.chave; p.nomeCompleto = ''; gravar(); depoisDe(k); return; }
-        if (p.decisao === 'NAO') {
-          if (!String(p.nomeCompleto).trim()) { mostrarNome('Informe o nome completo'); return; }
-          p.recusou = m.chave; p.nomeCompleto = String(p.nomeCompleto).trim(); gravar(); depoisDe(k);
-        }
-      }, { desabilitado: !p.decisao });
-      function mostrarNome(msg) {
-        if (p.decisao !== 'NAO') { ui.montar(extra, ui.el('span', null)); return; }
-        ui.montar(extra, ui.campo({
-          id: k + '-completo', rotulo: 'Nome completo', tipo: 'text', maxlength: 500, valor: p.nomeCompleto, erro: msg,
-          nota: 'Serve só para diferenciar duas pessoas com o mesmo nome. Não aparece para ninguém.',
-          onInput: (v) => { p.nomeCompleto = v; gravar(); }, onEnter: () => document.activeElement.blur()
-        }));
-      }
-      mostrarNome();
-      ui.montar(raiz, ui.tela({
-        etapa: [2, 6], voltar: () => irPara(k === 'colega' ? 'dados' : (r.modo === 'PARA_OUTRO' ? 'voce' : 'dados')),
-        titulo: proprio ? 'É você?' : 'É essa pessoa?',
-        corpo: [
-          ui.ficha(null, [ui.el('p', null, pergunta)]),
-          ui.escolhas([{ valor: 'SIM', rotulo: 'Sim' }, { valor: 'NAO', rotulo: 'Não' }], p.decisao ? [p.decisao] : [], (v) => {
-            p.decisao = v[0]; gravar(); btn.disabled = false; mostrarNome();
-          }),
-          extra
-        ],
-        acao: btn
       }));
     }
 
@@ -189,7 +152,6 @@ window.TelaIdentificacao = {
         R.dados().then((dd) => { d = dd; if (location.hash === '#identificacao') desenhar(); });
         return;
       }
-      if (r.passo === 'existe') { passoExiste(); return; }
       if (r.passo === 'voce') {
         formPessoa('eu', {
           titulo: 'E você, quem é?', exigeTurma: true, pedeWhatsApp: true,
@@ -207,6 +169,7 @@ window.TelaIdentificacao = {
 
     function abrir(salvo) {
       r = salvo;
+      if (r.passo === 'existe') { r.passo = r.existeDe === 'eu' && r.modo === 'PARA_OUTRO' ? 'voce' : 'dados'; R.salvar(r); }
       if (!R.PASSOS_IDENTIFICACAO.includes(r.passo)) { C.ir('#autocadastro'); return; }
       desenhar();
     }

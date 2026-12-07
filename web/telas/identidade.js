@@ -1,9 +1,9 @@
-// Identidade rápida para CORROBORAR, CONFIRMAR e CONTESTAR: o informante vem do aparelho (informanteDoAparelho)
+// Identidade rápida para a confirmação pelo link pessoal: o informante vem do aparelho (informanteDoAparelho)
 // e o WhatsApp é obrigatório. Sem WhatsApp salvo, pede com o mesmo campo da identificação (F3).
 // Nunca sobrescreve um registro de identidade existente.
 window.IdentidadeRapida = (function () {
   const C = window.CINF;
-  const CHAVE_ZAP = 'cinf.whatsapp'; // WhatsApp avulso (quem só contestou): não conta como identidade
+  const CHAVE_ZAP = 'cinf.whatsapp'; // WhatsApp avulso de versões antigas: não conta como identidade
   const TEXTO_SEM_CONEXAO = 'Sem conexão. Seus dados estão guardados neste aparelho — toque para tentar de novo.';
 
   function aparelho() { return informanteDoAparelho(C.informante(), C.local.get('cinf.identidades')); }
@@ -13,20 +13,6 @@ window.IdentidadeRapida = (function () {
     if (inf && typeof inf === 'object' && typeof inf.whatsapp === 'string' && normalizarWhatsApp(inf.whatsapp) !== null) return inf.whatsapp;
     const z = C.local.get(CHAVE_ZAP);
     return typeof z === 'string' && normalizarWhatsApp(z) !== null ? z : '';
-  }
-
-  // Identificado de verdade: chave + WhatsApp válido. `modo` não prova nada.
-  function identificado() {
-    const i = aparelho();
-    return !!(i.chave && normalizarWhatsApp(i.whatsapp) !== null);
-  }
-
-  function informanteCom(whatsapp) { return Object.assign(aparelho(), { whatsapp }); }
-
-  function lembrarWhatsApp(wa) {
-    const inf = C.informante();
-    if (inf && typeof inf === 'object' && typeof inf.whatsapp === 'string' && normalizarWhatsApp(inf.whatsapp) !== null) return;
-    C.local.set(CHAVE_ZAP, wa);
   }
 
   // Campo de WhatsApp. valor() devolve o texto; validar() mostra o erro e devolve o número normalizado ou null.
@@ -70,5 +56,5 @@ window.IdentidadeRapida = (function () {
     };
   }
 
-  return { TEXTO_SEM_CONEXAO, aparelho, whatsappSalvo, identificado, informanteCom, lembrarWhatsApp, campoWhatsApp, criarEnvios };
+  return { TEXTO_SEM_CONEXAO, aparelho, whatsappSalvo, campoWhatsApp, criarEnvios };
 })();

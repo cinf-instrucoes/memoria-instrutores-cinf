@@ -7,20 +7,43 @@
     try { return window.localStorage || null; } catch (e) { return null; }
   }
 
-  let promessaDados = null;
+  let promessaBasico = null;
+  let dadosCache = null; // { chave, promessa }: o registro completo, só com a chave do gestor
+
+  function lerJson(r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }
 
   C.api = {
+    // Público: só turmas e ano atual (o formulário de quem preenche não precisa de mais nada).
     // Cache em memória com uma única Promise compartilhada; se falhar, a próxima chamada tenta de novo.
-    // forcar: ignora o cache em memória (ex.: depois de um POST, quando o servidor já invalidou o dele).
-    dados(forcar) {
-      if (forcar) promessaDados = null;
-      if (!promessaDados) {
-        promessaDados = fetch(C.WEBAPP_URL + '?acao=dados')
-          .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    basico() {
+      if (!promessaBasico) {
+        promessaBasico = fetch(C.WEBAPP_URL + '?acao=basico')
+          .then(lerJson)
           .then((d) => { if (!d || d.ok === false) throw new Error('RESPOSTA_INVALIDA'); return d; })
-          .catch((e) => { promessaDados = null; throw e; });
+          .catch((e) => { promessaBasico = null; throw e; });
       }
-      return promessaDados;
+      return promessaBasico;
+    },
+    // Registro completo: só para o painel do gestor e o quadro, com a chave do link. Recusa => Error('ACESSO_RESTRITO').
+    // forcar: ignora o cache em memória.
+    dados(chave, forcar) {
+      if (typeof chave !== 'string' || !chave) return Promise.reject(new Error('ACESSO_RESTRITO'));
+      if (forcar || !dadosCache || dadosCache.chave !== chave) {
+        const atual = { chave, promessa: null };
+        atual.promessa = fetch(C.WEBAPP_URL + '?acao=dados&chave=' + encodeURIComponent(chave))
+          .then(lerJson)
+          .then((d) => {
+            if (d && d.ok === false) throw new Error('ACESSO_RESTRITO');
+            if (!d || !d.publico) throw new Error('RESPOSTA_INVALIDA');
+            return d;
+          })
+          .catch((e) => { if (dadosCache === atual) dadosCache = null; throw e; });
+        dadosCache = atual;
+      }
+      return dadosCache.promessa;
     },
     confirmacao(token) {
       return fetch(C.WEBAPP_URL + '?acao=confirmacao&token=' + encodeURIComponent(token))
@@ -36,7 +59,7 @@
           if (!resp.ok) throw new Error('HTTP ' + resp.status);
           return resp.json();
         });
-        promessaDados = null; // o quadro mudou
+        dadosCache = null; // o registro mudou
         return r;
       } catch (e) {
         throw new Error('SEM_CONEXAO');
@@ -79,16 +102,27 @@
     const rota = partes[0] || 'inicio';
     const resto = partes.slice(1).join('/');
     const params = {};
-    if (rota === 'colegas' || rota === 'quadro') {
-      const ano = /^\d{4}$/.test(resto) ? Number(resto) : null;
-      params.ano = ano;
-    }
-    if (rota === 'confirmar' || rota === 'gestor') {
-      try { params.token = decodeURIComponent(resto); } catch (e) { params.token = resto; }
-      if (rota === 'gestor') params.chave = params.token;
+    const decodificar = (t) => { try { return decodeURIComponent(t); } catch (e) { return t; } };
+    if (rota === 'colegas') params.ano = /^\d{4}$/.test(resto) ? Number(resto) : null;
+    if (rota === 'confirmar') params.token = decodificar(resto);
+    if (rota === 'gestor') params.chave = decodificar(partes[1] || '');
+    if (rota === 'quadro') {
+      // #quadro/<chave> ou #quadro/<chave>/<ano>
+      // Link antigo #quadro/<ano> (sem chave): tratado como sem chave.
+      params.chave = /^\d{4}$/.test(partes[1] || '') ? '' : decodificar(partes[1] || '');
+      params.ano = /^\d{4}$/.test(partes[2] || '') ? Number(partes[2]) : null;
     }
     return { rota, params };
   }
+
+  // Tela neutra para link de gestor recusado: nenhum dado, só a volta ao início.
+  C.acessoRestrito = function (raiz) {
+    ui.montar(raiz, ui.tela({
+      titulo: 'Acesso restrito',
+      corpo: [],
+      acao: ui.botao('Voltar ao início', () => C.ir('#inicio'))
+    }));
+  };
 
   function emConstrucao(raiz) {
     ui.montar(raiz, ui.tela({
@@ -100,7 +134,8 @@
 
   function desenhar() {
     const { rota, params } = lerHash();
-    if (!ROTAS[rota]) { C.ir('#inicio'); return; }
+    // Rota desconhecida, ou painel/quadro sem chave: volta ao início sem desenhar nada.
+    if (!ROTAS[rota] || ((rota === 'gestor' || rota === 'quadro') && !params.chave)) { C.ir('#inicio'); return; }
     const raiz = document.getElementById('app');
     const tela = window[ROTAS[rota]];
     window.scrollTo(0, 0);

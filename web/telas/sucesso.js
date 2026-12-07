@@ -9,7 +9,7 @@ window.TelaSucesso = {
       Number.isFinite(bruto.gravados) && Number.isFinite(bruto.aConfirmar);
     if (!valido) { C.ir('#inicio'); return; }
     let estado = bruto;
-    const proximo = typeof estado.proximo === 'string' && /^#(inicio|colegas|quadro)(\/\d{4})?$/.test(estado.proximo) ? estado.proximo : '#inicio';
+    const proximo = typeof estado.proximo === 'string' && /^#(inicio|colegas)(\/\d{4})?$/.test(estado.proximo) ? estado.proximo : '#inicio';
     const itens = estado.avisar.filter((a) => a && typeof a.token === 'string' && typeof a.rotulo === 'string');
     const listaEl = ui.el('div', { class: 'pilha' });
 

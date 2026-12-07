@@ -27,12 +27,6 @@ test('linhas_ignoram_vazias_e_gravadas_e_resultado_por_linha', () => {
   assert.equal(r[0].estado, 'GRAVADA'); assert.equal(r[3].estado, 'ERRO'); assert.equal(r[3].erro, 'Turma inválida');
   assert.equal(linhas[0].estado, undefined); // não altera a entrada
 });
-test('identidade_existente', () => {
-  const pub = { militares:[{ chave:'m1', nomeGuerra:'SILVA', turma:1998 }],
-    passagens:[{ chave:'m1', ano:2009, postos:['Cap'], funcoes:['INSTRUTOR'], status:'CONFIRMADO' }] };
-  assert.deepEqual(f.identidadeExistente('Silva', 1998, pub).anos, [2009]);
-  assert.equal(f.identidadeExistente('Silva', 1999, pub), null);
-});
 test('sucesso_marca_avisado', () => {
   const e = f.estadoSucesso({ itens:[{ok:true},{ok:true}], avisar:[{rotulo:'Cap LIMA', token:'t1'},{rotulo:'Maj COSTA', token:'t2'}] }, 2);
   assert.equal(e.gravados, 2); assert.equal(e.aConfirmar, 2);
@@ -84,12 +78,6 @@ test('envioJaRecebido_replay', () => {
   assert.equal(f.envioJaRecebido({ ok: false, itens: [] }, 3), false);
   assert.equal(f.envioJaRecebido({ ok: true, itens: [] }, 0), false);
 });
-test('chaveJaUsada_ignora_a_propria_linha', () => {
-  const a = { chave: 'm1' }; const b = { chave: null };
-  assert.equal(f.chaveJaUsada([a, b], 'm1', b), true);
-  assert.equal(f.chaveJaUsada([a, b], 'm1', a), false);
-  assert.equal(f.chaveJaUsada([a, b], null, b), false);
-});
 test('informanteDoAparelho_formato_e_modo_derivado', () => {
   const r = f.informanteDoAparelho({ modo: 'PROPRIO', nomeGuerra: 'EU', turma: '2000', whatsapp: '5511999999999', chave: null }, ['m9', 3]);
   assert.deepEqual(r, { modo: 'PARA_OUTRO', nomeGuerra: 'EU', turma: 2000, whatsapp: '5511999999999', chave: null, identidadesNoAparelho: ['m9'] });
@@ -97,12 +85,6 @@ test('informanteDoAparelho_formato_e_modo_derivado', () => {
   assert.deepEqual(Object.keys(f.informanteDoAparelho({}, [])).sort(), ['chave', 'identidadesNoAparelho', 'modo', 'nomeGuerra', 'turma', 'whatsapp']);
 });
 
-test('chaveDoPublico_acha_pela_nome_e_turma', () => {
-  const pub = { militares: [{ chave: 'k1', nomeGuerra: 'Lima', turma: 2010 }], passagens: [{ chave: 'k1', ano: 2012, postos: ['CAP'] }] };
-  assert.equal(f.chaveDoPublico(' lima ', '2010', pub), 'k1');
-  assert.equal(f.chaveDoPublico('Costa', 2010, pub), null);
-  assert.equal(f.chaveDoPublico('Lima', 2010, null), null);
-});
 test('estadoSucesso_marca_jaRecebido', () => {
   assert.equal(f.estadoSucesso({ ok: true, itens: [] }, 2).jaRecebido, true);
   assert.equal(f.estadoSucesso({ ok: true, itens: [{ ok: true }] }, 1).jaRecebido, false);

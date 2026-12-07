@@ -1,4 +1,4 @@
-// Confirmação por link (#confirmar/<token>): "Você é o ...?" → Sim (confere cada ano) ou Não (corrobora anos elegíveis).
+// Confirmação por link (#confirmar/<token>): "Você é o ...?" → Sim (confere cada ano) ou Não (só agradece).
 window.TelaConfirmar = {
   render(raiz, params) {
     const C = window.CINF;
@@ -146,72 +146,13 @@ window.TelaConfirmar = {
       }
 
       // ---------- Não ----------
+      // Nada é enviado nem consultado: só agradece e volta ao início.
       function passoNao() {
-        ui.montar(raiz, ui.tela({ voltar: pergunta, titulo: 'Quem serviu com ele?', corpo: [ui.carregando('Carregando o registro…')] }));
-        C.api.dados().then((dd) => {
-          if (!vigente()) return;
-          desenharNao(dd);
-        }).catch(() => {
-          if (!vigente()) return;
-          ui.montar(raiz, ui.tela({ voltar: pergunta, titulo: 'Quem serviu com ele?', corpo: [ui.erro('Sem conexão com o registro. Tente de novo em instantes.')], acao: ui.botao('Tentar de novo', passoNao) }));
-        });
-      }
-
-      function desenharNao(dd) {
-        if (!I.identificado()) {
-          ui.montar(raiz, ui.tela({
-            voltar: pergunta, titulo: 'Quem serviu com ele?',
-            corpo: [ui.ficha(null, [ui.el('p', null, 'Para dizer que serviu com ele, registre primeiro os seus anos.')])],
-            acao: ui.botao('Registrar meus anos', () => C.ir('#identificacao'))
-          }));
-          return;
-        }
-        const inf = I.aparelho();
-        const elegiveis = passagens.filter((p) => p.chave !== inf.chave && podeCorroborar(inf.chave, p.ano, dd.publico.passagens));
-        const corpo = [];
-        if (!elegiveis.length) corpo.push(ui.ficha(null, [ui.el('p', null, 'Você não serviu em anos próximos aos registrados, então não dá para confirmar por aqui.')]));
-        elegiveis.forEach((p) => corpo.push(cartaoNao(p)));
-        ui.montar(raiz, ui.tela({ voltar: pergunta, titulo: 'Quem serviu com ele?', corpo }));
-      }
-
-      function cartaoNao(p) {
-        const envios = I.criarEnvios();
-        let enviando = false;
-        const rotuloBtn = 'Eu servi com ele em ' + p.ano;
-        const msg = ui.el('div', null);
-        function aviso(no) { limpar(msg); msg.appendChild(no); }
-        const btn = ui.botao(rotuloBtn, async () => {
-          if (enviando) return;
-          enviando = true; btn.disabled = true; btn.textContent = 'Enviando…';
-          const corpo = { token, souEu: false, decisoes: decisoesConfirmacao({ [p.id]: 'CERTO' }) };
-          const sub = montarSubmissao('CONFIRMAR', envios.idPara(p.id), I.aparelho(), corpo);
-          let r;
-          try {
-            r = await C.api.enviar(sub);
-          } catch (e) {
-            enviando = false; btn.disabled = false; btn.textContent = 'Tentar de novo';
-            aviso(ui.erro(I.TEXTO_SEM_CONEXAO));
-            return;
-          }
-          enviando = false;
-          if (!r || r.ok === false) {
-            btn.disabled = false; btn.textContent = rotuloBtn; envios.limpar();
-            aviso(ui.erro(((r && r.erros) || []).join(' ') || 'Não foi possível enviar. Tente de novo.'));
-            return;
-          }
-          const avisos = (r.avisos || []).filter((x) => typeof x === 'string');
-          btn.textContent = avisos.length ? rotuloBtn : 'Obrigado ✓';
-          btn.disabled = !avisos.length;
-          aviso(avisos.length ? ui.aviso(avisos.join(' ')) : ui.el('p', { class: 'ok-linha', role: 'status' }, 'Obrigado. Seu apoio foi registrado.'));
-        });
-        return ui.ficha(null, [
-          ui.el('p', { class: 'ano-grande' }, String(p.ano)),
-          ui.el('p', { class: 'mono' }, descricao(p)),
-          btn, msg,
-          ui.botao('Isso está errado / corrigir', () => {
-            TelaContestar.abrir({ passagemId: p.id, ano: p.ano }, rotM, () => { if (vigente()) passoNao(); });
-          }, { tipo: 'secundario' })
-        ]);
+        ui.montar(raiz, ui.tela({
+          titulo: 'Obrigado',
+          corpo: [],
+          acao: ui.botao('Voltar ao início', irInicio)
+        }));
       }
 
       pergunta();

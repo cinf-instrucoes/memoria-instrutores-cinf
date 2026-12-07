@@ -80,11 +80,6 @@ function envioJaRecebido(resultado, nEnviados) {
   return !!resultado && resultado.ok !== false && nEnviados > 0 && (resultado.itens || []).length === 0;
 }
 
-// Outra linha (que não `exceto`) já usa esta chave?
-function chaveJaUsada(linhas, chave, exceto) {
-  return !!chave && linhas.some((l) => l !== exceto && l.chave === chave);
-}
-
 // Informante enviado por quem preenche: `modo` deriva da chave (um `modo` guardado não prova identidade).
 function informanteDoAparelho(inf, identidades) {
   const i = inf || {};
@@ -112,22 +107,6 @@ function aplicarResultado(linhas, indices, resultado) {
     }
   });
   return novas;
-}
-
-function identidadeExistente(nomeGuerra, turma, publico) {
-  const chaveBusca = chaveNome(nomeGuerra);
-  const m = publico.militares.find((x) => chaveNome(x.nomeGuerra) === chaveBusca && x.turma === turma);
-  if (!m) return null;
-  const anos = Array.from(new Set(publico.passagens.filter((p) => p.chave === m.chave).map((p) => p.ano))).sort((a, b) => a - b);
-  const ultima = publico.passagens.filter((p) => p.chave === m.chave).sort((a, b) => b.ano - a.ano)[0];
-  return { chave: m.chave, rotulo: rotulo(ultima ? ultima.postos : [], m.nomeGuerra, m.turma), anos };
-}
-
-// Chave do militar (nome de guerra + turma) nos dados públicos, ou null. Usada após um reenvio "já recebido".
-function chaveDoPublico(nomeGuerra, turma, publico) {
-  if (!publico || !Array.isArray(publico.militares) || !Array.isArray(publico.passagens)) return null;
-  const ex = identidadeExistente(nomeGuerra, Number(turma), publico);
-  return ex && ex.chave ? ex.chave : null;
 }
 
 function estadoSucesso(resultado, nEnviados) {
@@ -185,6 +164,6 @@ function novoIdEnvio() {
 }
 
 if (typeof module !== 'undefined') module.exports = {
-  validarPeriodos, itensDoAutocadastro, montarSubmissao, itensDasLinhas, dividirEmLotes, informanteDoAparelho, envioJaRecebido, chaveJaUsada, aplicarResultado, identidadeExistente, chaveDoPublico,
+  validarPeriodos, itensDoAutocadastro, montarSubmissao, itensDasLinhas, dividirEmLotes, informanteDoAparelho, envioJaRecebido, aplicarResultado,
   estadoSucesso, marcarAvisado, decisoesConfirmacao, comRetentativa, criarArmazenamento, novoIdEnvio
 };

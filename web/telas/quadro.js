@@ -1,9 +1,12 @@
-// Quadro por ano (#quadro e #quadro/<ano>): a ficha do ano, busca por nome e filtro "Só o que falta".
+// Quadro por ano (#quadro/<chave> e #quadro/<chave>/<ano>): só para o gestor, com a chave do link; somente leitura.
+// A ficha do ano, busca por nome e filtro "Só o que falta". Sem chave aceita pelo servidor, nada é desenhado.
 // Só o ano aberto é desenhado; a busca é limitada e atrasada para não redesenhar tudo a cada tecla.
 window.TelaQuadro = {
   render(raiz, params) {
     const C = window.CINF;
-    const I = window.IdentidadeRapida;
+    const chave = typeof params.chave === 'string' ? params.chave : '';
+    if (!chave) { C.ir('#inicio'); return; }
+    const voltar = () => C.ir('#gestor/' + encodeURIComponent(chave));
     const LIMITE_SECAO = 30;
     const LIMITE_BUSCA = 40;
     const ancora = location.hash;
@@ -24,51 +27,10 @@ window.TelaQuadro = {
 
     function limpar(c) { while (c.firstChild) c.removeChild(c.firstChild); }
 
-    // ---------- pessoa ----------
-    function pessoaEl(p, a) {
-      const acoes = ui.el('div', { class: 'pessoa-acoes' });
-      const inf = I.aparelho();
-      const pode = I.identificado() && p.status === 'PENDENTE' && p.chave !== inf.chave && podeCorroborar(inf.chave, a, d.publico.passagens);
-      const caixa = ui.el('div', { class: 'pessoa' },
-        ui.el('div', { class: 'pessoa-linha' }, ui.el('span', { class: 'pessoa-nome' }, p.rotulo), ui.selo(p.status, p.autodeclarado)),
-        acoes);
-      if (pode) acoes.appendChild(botaoCorroborar(p, a));
-      acoes.appendChild(ui.botao('Isso está errado / corrigir', () => {
-        TelaContestar.abrir({ passagemId: p.passagemId, ano: a }, p.rotulo, () => { if (vigente()) montarTela(); });
-      }, { tipo: 'secundario' }));
-      return caixa;
-    }
-
-    function botaoCorroborar(p, a) {
-      const envios = I.criarEnvios();
-      let enviando = false;
-      const rotuloBtn = 'Eu servi com ele em ' + a;
-      const msg = ui.el('div', null);
-      function aviso(no) { limpar(msg); msg.appendChild(no); }
-      const btn = ui.botao(rotuloBtn, async () => {
-        if (enviando) return;
-        enviando = true; btn.disabled = true; btn.textContent = 'Enviando…';
-        const sub = montarSubmissao('CORROBORAR', envios.idPara(p.passagemId), I.aparelho(), { passagemIds: [p.passagemId] });
-        let res;
-        try {
-          res = await C.api.enviar(sub);
-        } catch (e) {
-          enviando = false; btn.disabled = false; btn.textContent = 'Tentar de novo';
-          aviso(ui.erro(I.TEXTO_SEM_CONEXAO));
-          return;
-        }
-        enviando = false;
-        if (!res || res.ok === false) {
-          btn.disabled = false; btn.textContent = rotuloBtn; envios.limpar();
-          aviso(ui.erro(((res && res.erros) || []).join(' ') || 'Não foi possível enviar. Tente de novo.'));
-          return;
-        }
-        const avisos = (res.avisos || []).filter((x) => typeof x === 'string');
-        btn.textContent = avisos.length ? rotuloBtn : 'Obrigado ✓';
-        btn.disabled = !avisos.length;
-        aviso(avisos.length ? ui.aviso(avisos.join(' ')) : ui.el('p', { class: 'ok-linha', role: 'status' }, 'Obrigado. Seu apoio foi registrado.'));
-      });
-      return ui.el('div', { class: 'pilha' }, btn, msg);
+    // ---------- pessoa (somente leitura) ----------
+    function pessoaEl(p) {
+      return ui.el('div', { class: 'pessoa' },
+        ui.el('div', { class: 'pessoa-linha' }, ui.el('span', { class: 'pessoa-nome' }, p.rotulo), ui.selo(p.status, p.autodeclarado)));
     }
 
     // Lista limitada: o resto aparece sob demanda.
@@ -77,7 +39,7 @@ window.TelaQuadro = {
       alvo.appendChild(ui.divisor('── ' + titulo + ' (' + lista.length + ') ──'));
       const k = a + '|' + chaveSecao;
       const n = mostrar[k] || LIMITE_SECAO;
-      alvo.appendChild(ui.el('div', { class: 'pilha' }, lista.slice(0, n).map((p) => pessoaEl(p, a))));
+      alvo.appendChild(ui.el('div', { class: 'pilha' }, lista.slice(0, n).map((p) => pessoaEl(p))));
       if (lista.length > n) {
         alvo.appendChild(ui.botao('Mostrar mais (' + (lista.length - n) + ')', () => { mostrar[k] = n + LIMITE_SECAO; pintarCorpo(); }, { tipo: 'secundario' }));
       }
@@ -85,11 +47,11 @@ window.TelaQuadro = {
 
     function linhaDestaque(rotuloLinha, lista, a, textoLacuna) {
       if (!lista.length) {
-        return ui.lacuna(textoLacuna, ui.botao('Você sabe? ›', () => C.ir('#colegas/' + a), { tipo: 'secundario' }));
+        return ui.lacuna(textoLacuna, null);
       }
       return ui.el('div', { class: 'linha linha-destaque linha-pessoas' },
         ui.el('span', { class: 'linha-rotulo' }, rotuloLinha),
-        ui.el('div', { class: 'linha-valor pilha' }, lista.map((p) => pessoaEl(p, a))));
+        ui.el('div', { class: 'linha-valor pilha' }, lista.map((p) => pessoaEl(p))));
     }
 
     // ---------- ficha do ano ----------
@@ -105,16 +67,11 @@ window.TelaQuadro = {
         ui.el('button', { type: 'button', class: 'botao botao-secundario', 'aria-label': 'Próximo ano', disabled: seguinte === null, onclick: ir(seguinte) }, '›'));
       const f = [ui.el('div', { class: 'ficha-cabeca' }, ui.el('h2', { class: 'ano-grande' }, String(a.ano)), nav)];
       a.alertas.forEach((t) => f.push(ui.aviso(t)));
-      if (!I.identificado() && a.aConfirmar.some((p) => p.status === 'PENDENTE')) {
-        f.push(ui.el('div', { class: 'pilha' },
-          ui.el('p', { class: 'campo-nota' }, 'Para dizer que serviu com alguém, registre primeiro os seus anos.'),
-          ui.botao('Registrar meus anos', () => C.ir('#identificacao'), { tipo: 'secundario' })));
-      }
       f.push(linhaDestaque('CMT DO CURSO', a.cmt, a.ano, 'LACUNA: CMT NÃO REGISTRADO'));
       f.push(linhaDestaque('QEMA 2', a.qema2, a.ano, 'LACUNA: QEMA 2 NÃO REGISTRADO'));
       const resto = ui.el('div', { class: 'pilha' });
       if (!a.instrutores.length) {
-        resto.appendChild(ui.lacuna('LACUNA: NENHUM INSTRUTOR REGISTRADO', ui.botao('Você sabe? ›', () => C.ir('#colegas/' + a.ano), { tipo: 'secundario' })));
+        resto.appendChild(ui.lacuna('LACUNA: NENHUM INSTRUTOR REGISTRADO', null));
       } else {
         secao('INSTRUTORES', a.instrutores, a.ano, 'ins', resto);
       }
@@ -146,7 +103,7 @@ window.TelaQuadro = {
       limpar(corpoEl);
       if (!achados.length) { corpoEl.appendChild(ui.ficha(null, [ui.el('p', null, 'Ninguém encontrado com esse nome.')])); return; }
       const f = [ui.divisor('── RESULTADOS (' + achados.length + ') ──')].concat(
-        achados.slice(0, LIMITE_BUSCA).map((x) => ui.el('div', { class: 'pilha' }, ui.el('p', { class: 'ano-pequeno' }, String(x.ano)), pessoaEl(x.p, x.ano))));
+        achados.slice(0, LIMITE_BUSCA).map((x) => ui.el('div', { class: 'pilha' }, ui.el('p', { class: 'ano-pequeno' }, String(x.ano)), pessoaEl(x.p))));
       if (achados.length > LIMITE_BUSCA) f.push(ui.aviso('Mostrando ' + LIMITE_BUSCA + ' de ' + achados.length + '. Escreva mais do nome para refinar.'));
       corpoEl.appendChild(ui.ficha(null, f));
     }
@@ -195,25 +152,26 @@ window.TelaQuadro = {
       seletorPintar();
       pintarCorpo();
       ui.montar(raiz, ui.tela({
-        voltar: () => C.ir('#inicio'), titulo: 'Quadro por ano',
+        voltar, titulo: 'Quadro por ano',
         corpo: [ui.ficha(null, [seletorEl, campoBusca, campoFalta]), corpoEl]
       }));
     }
 
     // ---------- carga ----------
     function carregar() {
-      ui.montar(raiz, ui.tela({ voltar: () => C.ir('#inicio'), titulo: 'Quadro por ano', corpo: [ui.carregando('Carregando o registro…')] }));
-      C.api.dados().then((dd) => {
+      ui.montar(raiz, ui.tela({ voltar, titulo: 'Quadro por ano', corpo: [ui.carregando('Carregando o registro…')] }));
+      C.api.dados(chave).then((dd) => {
         if (!vigente()) return;
         d = dd;
         quadro = montarQuadro(d.publico, C.ANO_INICIAL, d.anoAtual);
         const pedido = params.ano !== null && params.ano !== undefined && params.ano >= C.ANO_INICIAL && params.ano <= d.anoAtual ? params.ano : null;
         ano = pedido !== null ? pedido : anoDeAbertura(quadro);
         montarTela();
-      }).catch(() => {
+      }).catch((e) => {
         if (!vigente()) return;
+        if (e && e.message === 'ACESSO_RESTRITO') { C.acessoRestrito(raiz); return; }
         ui.montar(raiz, ui.tela({
-          voltar: () => C.ir('#inicio'), titulo: 'Quadro por ano',
+          voltar, titulo: 'Quadro por ano',
           corpo: [ui.erro('Sem conexão com o registro. Tente de novo em instantes.')],
           acao: ui.botao('Tentar de novo', carregar)
         }));

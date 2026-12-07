@@ -1,9 +1,10 @@
 // Painel do gestor (#gestor/<chave>): visão geral do registro, só leitura.
-// A conferência da chave pelo servidor ainda não existe; por ora a tela só carrega os dados públicos.
+// O servidor confere a chave; recusada, a tela mostra só "Acesso restrito", sem nenhum dado.
 window.TelaGestor = {
   render(raiz, params) {
     const C = window.CINF;
-    if (!params.chave) { C.ir('#inicio'); return; }
+    const chave = typeof params.chave === 'string' ? params.chave : '';
+    if (!chave) { C.ir('#inicio'); return; }
     const ancora = location.hash;
     const vigente = () => location.hash === ancora;
     const MARCA = 'MEMÓRIA DOS INSTRUTORES · PAINEL DO GESTOR';
@@ -84,16 +85,17 @@ window.TelaGestor = {
           kpi('Informações diferentes', st.divergente, 'vermelho')
         ]),
         el('div', { class: 'painel-grade' }, [barras(decadas), regua(decadas), decidir(paraDecidir(quadro, LIMITE_DECIDIR))]),
-        el('div', { class: 'gestor-acao' }, ui.botao('Ver o quadro completo', () => C.ir('#quadro')))
+        el('div', { class: 'gestor-acao' }, ui.botao('Ver o quadro completo', () => C.ir('#quadro/' + encodeURIComponent(chave))))
       ], C.ANO_INICIAL + ' — ' + d.anoAtual);
     }
 
     function carregar() {
       tela([ui.carregando('Carregando o registro…')], C.ANO_INICIAL + ' — …');
-      C.api.dados().then((d) => {
+      C.api.dados(chave).then((d) => {
         if (vigente()) desenhar(d);
-      }, () => {
+      }, (e) => {
         if (!vigente()) return;
+        if (e && e.message === 'ACESSO_RESTRITO') { C.acessoRestrito(raiz); return; }
         tela([ui.erro('Sem conexão com o registro. Tente de novo em instantes.')], null, ui.botao('Tentar de novo', carregar));
       });
     }

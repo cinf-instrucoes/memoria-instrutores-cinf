@@ -9,7 +9,6 @@ window.TelaAutocadastro = {
 
     const TEXTO_SEM_CONEXAO = 'Sem conexão. Seus dados estão guardados neste aparelho — toque para tentar de novo.';
     let d = null;
-    let quadro = null;
     let enviando = false;
 
     const gravar = () => R.salvar(r);
@@ -38,11 +37,6 @@ window.TelaAutocadastro = {
         const completos = r.periodos.every((p) => p.chegada !== null && p.saida !== null);
         const v = completos ? validarPeriodos(r.periodos, d.anoAtual) : { erros: [], avisos: [] };
         const filhos = v.erros.map((e) => ui.erro(e)).concat(v.avisos.map((a) => ui.aviso(a)));
-        if (completos && v.erros.length === 0 && d.publico) {
-          filhos.push(ui.divisor('O que já se sabe de cada ano'));
-          anosDoRegistro().forEach((a) => filhos.push(ui.el('div', { class: 'compacta' },
-            ui.ficha(null, [ui.el('p', { class: 'mono' }, resumoAno(quadro, a))]))));
-        }
         btn.disabled = !(completos && v.erros.length === 0);
         ui.montar(painel, pilha(filhos));
       }
@@ -237,12 +231,8 @@ window.TelaAutocadastro = {
         }
         let chaveRes = res.informanteChave;
         const jaRecebido = envioJaRecebido(res, itens.length);
-        if (jaRecebido && informante.modo === 'PROPRIO' && !informante.chave && !chaveRes) {
-          // Resposta perdida num envio anterior: o servidor não devolve a chave; busca nos dados atualizados.
-          try {
-            const dd = await C.api.dados(true);
-            chaveRes = chaveDoPublico(informante.nomeGuerra, informante.turma, dd && dd.publico);
-          } catch (e) { chaveRes = null; }
+        if (jaRecebido && informante.modo === 'PROPRIO' && !informante.chave) {
+          // Resposta perdida num envio anterior: no reenvio o servidor devolve a chave de quem enviou.
           if (!chaveRes) {
             enviando = false; btn.disabled = false; btn.textContent = 'Tentar de novo';
             ui.montar(msgs, ui.erro('Seu registro já foi recebido, mas não foi possível confirmar a identificação. Seus dados estão guardados neste aparelho — toque para tentar de novo.'));
@@ -287,7 +277,6 @@ window.TelaAutocadastro = {
     R.dados().then((dd) => {
       if (location.hash !== '#autocadastro') return;
       d = dd;
-      quadro = dd.publico ? montarQuadro(dd.publico, CONFIG.ANO_INICIAL, dd.anoAtual) : null;
       desenhar();
     });
   }
