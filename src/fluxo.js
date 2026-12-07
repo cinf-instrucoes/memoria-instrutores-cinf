@@ -8,7 +8,8 @@ function periodoLimitado(p, anoAtual) {
     p.chegada >= CONFIG.ANO_INICIAL && p.saida <= anoAtual && p.chegada <= p.saida;
 }
 
-function validarPeriodos(periodos, anoAtual) {
+// `turma` (opcional): a pessoa só serve pelo menos ANOS_MIN_APOS_TURMA anos depois de sair da AMAN.
+function validarPeriodos(periodos, anoAtual, turma) {
   const erros = [];
   const avisos = [];
   const vistos = new Set();
@@ -17,6 +18,10 @@ function validarPeriodos(periodos, anoAtual) {
     const r = validarPeriodo(Object.assign({ funcao: 'INSTRUTOR' }, p), anoAtual);
     r.erros.forEach((e) => { if (erros.indexOf(e) < 0) erros.push(e); });
     r.avisos.forEach((a) => { if (avisos.indexOf(a) < 0) avisos.push(a); });
+    if (Number.isInteger(turma) && Number.isInteger(p.chegada) && p.chegada < turma + CONFIG.ANOS_MIN_APOS_TURMA) {
+      const msg = 'Com a turma de ' + turma + ', o primeiro ano como instrutor só pode ser ' + (turma + CONFIG.ANOS_MIN_APOS_TURMA) + ' ou depois.';
+      if (erros.indexOf(msg) < 0) erros.push(msg);
+    }
     if (!periodoLimitado(p, anoAtual)) return;
     for (let a = p.chegada; a <= p.saida; a++) {
       if (vistos.has(a)) repetidos.add(a); else vistos.add(a);
@@ -67,6 +72,40 @@ function itensDasLinhas(linhas, ano) {
   return { itens, indices };
 }
 
+// Confere a lista de colegas antes de enviar (sem rede). Devolve:
+//  - descartar: índices de linhas idênticas a uma anterior (contadas uma vez só);
+//  - erros: { índice: mensagem } de nomes inválidos e de nomes repetidos com dados diferentes.
+function conferirLista(linhas) {
+  const descartar = [];
+  const erros = {};
+  const grupos = new Map();
+  const igual = (a, b) => a.posto === b.posto && a.funcao === b.funcao &&
+    String(a.funcaoOutra || '').trim().toLowerCase() === String(b.funcaoOutra || '').trim().toLowerCase() &&
+    (a.turma == null ? null : Number(a.turma)) === (b.turma == null ? null : Number(b.turma));
+  const duasPessoas = (a, b) => a.turma != null && b.turma != null && Number(a.turma) !== Number(b.turma);
+  linhas.forEach((l, i) => {
+    const nome = String(l.nomeGuerra == null ? '' : l.nomeGuerra).trim();
+    if (nome === '' || l.estado === 'GRAVADA') return;
+    const e = validarNomeGuerra(nome);
+    if (e) { erros[i] = e; return; }
+    const g = chaveNome(nome);
+    const vistos = grupos.get(g) || [];
+    for (let k = 0; k < vistos.length; k++) {
+      const j = vistos[k];
+      if (igual(linhas[j], l)) { descartar.push(i); return; }
+    }
+    vistos.forEach((j) => {
+      if (!duasPessoas(linhas[j], l)) {
+        const msg = 'Este nome aparece mais de uma vez com dados diferentes. Confira o posto ou informe a turma de cada um.';
+        erros[i] = msg; erros[j] = msg;
+      }
+    });
+    vistos.push(i);
+    grupos.set(g, vistos);
+  });
+  return { descartar, erros };
+}
+
 // Limite do backend: no máximo 50 itens por envio. Cada lote leva seus índices de volta às linhas.
 function dividirEmLotes(itens, indices, tamanho) {
   const t = tamanho > 0 ? tamanho : 50;
@@ -109,15 +148,37 @@ function aplicarResultado(linhas, indices, resultado) {
   return novas;
 }
 
-function estadoSucesso(resultado, nEnviados) {
-  const avisar = (resultado.avisar || []).map((a) => ({ rotulo: a.rotulo, token: a.token, avisado: false }));
+// `terceiros` (opcional): itens enviados sobre outras pessoas. Quem preenche vê o mesmo resultado para qualquer colega,
+// novo ou já lembrado por outros: todo item gravado "fica a confirmar" e ganha um botão Avisar. Só quem é novo traz o
+// link pessoal de confirmação; os demais avisam com o link geral do site.
+function estadoSucesso(resultado, nEnviados, terceiros) {
   const gravados = (resultado.itens || []).filter((i) => i.ok).length;
-  return { gravados, enviados: nEnviados, aConfirmar: avisar.length, avisar, jaRecebido: envioJaRecebido(resultado, nEnviados) };
+  const jaRecebido = envioJaRecebido(resultado, nEnviados);
+  if (!Array.isArray(terceiros)) {
+    const avisar = (resultado.avisar || []).map((a) => ({ id: a.token, rotulo: a.rotulo, token: a.token, avisado: false }));
+    return { gravados, enviados: nEnviados, aConfirmar: avisar.length, avisar, jaRecebido };
+  }
+  const tokens = (resultado.avisar || []).map((a) => ({ rotulo: a.rotulo, token: a.token, usado: false }));
+  const grupos = new Map();
+  (resultado.itens || []).forEach((r, k) => {
+    const it = terceiros[k];
+    if (!it || !r.ok) return;
+    const g = chaveNome(it.nomeGuerra) + '|' + (it.turma == null ? '' : it.turma);
+    if (!grupos.has(g)) grupos.set(g, it);
+  });
+  const avisar = Array.from(grupos.values()).map((it, n) => {
+    const rot = rotulo(it.postos, normalizarNomeGuerra(it.nomeGuerra), it.turma == null ? null : it.turma);
+    let t = tokens.find((x) => !x.usado && x.rotulo === rot);
+    if (!t && grupos.size === 1 && tokens.length === 1 && !tokens[0].usado) t = tokens[0];
+    if (t) t.usado = true;
+    return { id: t ? t.token : 'sem:' + n + ':' + rot, rotulo: rot, token: t ? t.token : null, avisado: false };
+  });
+  return { gravados, enviados: nEnviados, aConfirmar: gravados, avisar, jaRecebido };
 }
 
-function marcarAvisado(estado, token) {
+function marcarAvisado(estado, id) {
   return Object.assign({}, estado, {
-    avisar: estado.avisar.map((a) => (a.token === token ? Object.assign({}, a, { avisado: true }) : Object.assign({}, a)))
+    avisar: estado.avisar.map((a) => ((a.id || a.token) === id ? Object.assign({}, a, { avisado: true }) : Object.assign({}, a)))
   });
 }
 
@@ -164,6 +225,6 @@ function novoIdEnvio() {
 }
 
 if (typeof module !== 'undefined') module.exports = {
-  validarPeriodos, itensDoAutocadastro, montarSubmissao, itensDasLinhas, dividirEmLotes, informanteDoAparelho, envioJaRecebido, aplicarResultado,
+  validarPeriodos, conferirLista, itensDoAutocadastro, montarSubmissao, itensDasLinhas, dividirEmLotes, informanteDoAparelho, envioJaRecebido, aplicarResultado,
   estadoSucesso, marcarAvisado, decisoesConfirmacao, comRetentativa, criarArmazenamento, novoIdEnvio
 };

@@ -3,6 +3,7 @@
 window.RegistroRascunho = (function () {
   const C = window.CINF;
   const CHAVE = 'cinf.rascunho.autocadastro';
+  const VALIDADE_MS = 24 * 3600 * 1000; // rascunho esquecido num aparelho compartilhado some em 24 h
   // 'existe' só aparece em rascunhos antigos (o passo "É você?" saiu); é tratado como 'dados'.
   const ETAPAS = { quem: 1, dados: 2, voce: 2, existe: 2, periodo: 3, posto: 4, funcao: 5, confira: 6 };
   const PASSOS_IDENTIFICACAO = ['quem', 'dados', 'voce', 'existe'];
@@ -18,21 +19,18 @@ window.RegistroRascunho = (function () {
       periodos: [{ chegada: null, saida: null, postoInicial: null, anoPromocao: null }],
       mudarFuncao: false, funcoesPorAno: {}, envio: null
     };
-    const inf = C.informante();
-    if (inf && typeof inf === 'object') {
-      r.eu.nomeGuerra = typeof inf.nomeGuerra === 'string' ? inf.nomeGuerra : '';
-      r.eu.turma = Number.isInteger(inf.turma) ? inf.turma : null;
-      r.eu.whatsapp = typeof inf.whatsapp === 'string' ? inf.whatsapp : '';
-      r.eu.chave = inf.chave || null;
-    }
+    // Começa sempre em branco: o aparelho pode ser de outra pessoa. A identidade guardada (CINF.informante) só é
+    // consultada por baixo (chaveDoAparelho) e nunca aparece na tela.
     return r;
   }
 
   function carregar() {
     const r = C.local.get(CHAVE);
-    return r && r.v === 1 && r.eu && r.colega && Array.isArray(r.periodos) && r.passo ? r : null;
+    const ok = r && r.v === 1 && r.eu && r.colega && Array.isArray(r.periodos) && r.passo;
+    if (ok && typeof r.salvoEm === 'number' && Date.now() - r.salvoEm > VALIDADE_MS) { C.local.remover(CHAVE); return null; }
+    return ok ? r : null;
   }
-  function salvar(r) { C.local.set(CHAVE, r); }
+  function salvar(r) { r.salvoEm = Date.now(); C.local.set(CHAVE, r); }
   function limpar() { C.local.remover(CHAVE); }
   // Quem é o assunto do registro: o próprio informante ou o colega.
   function sujeito(r) { return r.modo === 'PARA_OUTRO' ? r.colega : r.eu; }
@@ -128,7 +126,9 @@ window.TelaIdentificacao = {
       }
       function continuar() {
         const e = {};
+        const erroNome = validarNomeGuerra(p.nomeGuerra);
         if (!String(p.nomeGuerra).trim()) e.nome = 'Informe o nome de guerra';
+        else if (erroNome) e.nome = erroNome;
         if (o.exigeTurma && p.turma === null) e.turma = 'Escolha o ano';
         if (o.pedeWhatsApp && normalizarWhatsApp(p.whatsapp) === null) e.zap = 'Informe um WhatsApp válido';
         erros = e;
@@ -176,12 +176,10 @@ window.TelaIdentificacao = {
 
     const salvo = R.carregar();
     if (salvo && salvo.modo && !R.consumirPular()) {
-      const p = R.sujeito(salvo);
-      const quem = String(p.nomeGuerra).trim();
       ui.montar(raiz, ui.tela({
         etapa: [R.ETAPAS[salvo.passo] || 1, 6], voltar: () => C.ir('#inicio'), titulo: 'Continuar de onde parou?',
         corpo: [ui.ficha('Registro em andamento', [
-          ui.el('p', null, 'Você começou um registro neste aparelho' + (quem ? ' (' + quem + ')' : '') + '. Quer continuar?')
+          ui.el('p', null, 'Você começou um registro neste aparelho. Quer continuar?')
         ])],
         acao: [
           ui.botao('Continuar', () => abrir(salvo)),

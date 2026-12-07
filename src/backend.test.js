@@ -314,7 +314,7 @@ test('interpretarPost recusa corpo > 100 KB, mais de 50 itens e textos longos', 
   longo.informante.nomeGuerra = 'x'.repeat(201);
   const r = b.interpretarPost(JSON.stringify(longo));
   assert.equal(r.ok, false);
-  assert.match(r.erros[0], /nomeGuerra.*200/);
+  assert.match(r.erros[0], /nome de guerra.*200/);
   assert.deepEqual(r.resumo, { idEnvio: 'e1', tipo: 'REGISTRAR' });
   const texto = { tipo: 'CONTESTAR', idEnvio: 'c', informante: base.informante, passagemId: 'p1', motivo: 'OUTRO', texto: 'y'.repeat(500) };
   assert.equal(b.interpretarPost(JSON.stringify(texto)).ok, true);

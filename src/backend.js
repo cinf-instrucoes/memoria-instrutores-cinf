@@ -26,6 +26,7 @@ const LIMITE_LOG_RECUSADO = 2000;
 
 // Limites do endpoint anônimo, verificados antes de pegar o lock.
 const LIMITES_ENVIO = { bytes: 100000, itens: 50, lista: 200, texto: 200, textoLivre: 500 };
+const NOMES_CAMPO = { nomeGuerra: 'nome de guerra', funcaoOutra: 'descrição da função', nomeCompleto: 'nome completo', texto: 'texto', nome: 'nome' };
 const CAMPOS_TEXTO_LIVRE = ['nomeCompleto', 'texto'];
 
 // Injeção de fórmula: texto vindo de fora que começa com = + - @ tab ou CR seria interpretado pelo Sheets.
@@ -116,7 +117,7 @@ function objetoParaLinha(cabecalho, obj, atual) {
 function excessoNoEnvio(v, campo) {
   if (typeof v === 'string') {
     const max = CAMPOS_TEXTO_LIVRE.indexOf(campo) >= 0 ? LIMITES_ENVIO.textoLivre : LIMITES_ENVIO.texto;
-    return v.length > max ? 'O campo ' + campo + ' é longo demais (máximo ' + max + ' caracteres).' : null;
+    return v.length > max ? 'O campo "' + (NOMES_CAMPO[campo] || 'de texto') + '" é longo demais (máximo ' + max + ' caracteres).' : null;
   }
   if (Array.isArray(v)) {
     if (campo === 'itens' && v.length > LIMITES_ENVIO.itens) return 'Envie no máximo ' + LIMITES_ENVIO.itens + ' itens por vez.';

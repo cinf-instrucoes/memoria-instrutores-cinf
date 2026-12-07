@@ -12,9 +12,9 @@
   function somar(anterior, novo) {
     if (!anterior) return novo;
     const vistos = new Set();
-    const avisar = anterior.avisar.concat(novo.avisar).filter((a) => { if (vistos.has(a.token)) return false; vistos.add(a.token); return true; });
+    const avisar = anterior.avisar.concat(novo.avisar).filter((a) => { const id = a.id || a.token; if (vistos.has(id)) return false; vistos.add(id); return true; });
     // Nomes reenviados depois de um erro contam uma vez só em `enviados`.
-    return { gravados: anterior.gravados + novo.gravados, enviados: anterior.gravados + novo.enviados, aConfirmar: avisar.length, avisar };
+    return { gravados: anterior.gravados + novo.gravados, enviados: anterior.gravados + novo.enviados, aConfirmar: anterior.aConfirmar + novo.aConfirmar, avisar };
   }
 
   function montarInformante() {
@@ -59,9 +59,12 @@
       const novaLinha = (extra) => Object.assign({ nomeGuerra: '', posto: postoPadrao, funcao: 'INSTRUTOR', turma: null }, extra);
       const vazia = (l) => !String(l.nomeGuerra).trim() && l.estado !== 'GRAVADA';
 
+      // O rascunho vale 24 h neste aparelho (aparelho compartilhado: não deixar nomes digitados para sempre).
       function carregarLinhas() {
-        const v = C.local.get(chaveRascunho(ano));
-        if (!Array.isArray(v)) return [];
+        const guardado = C.local.get(chaveRascunho(ano));
+        const v = Array.isArray(guardado) ? guardado
+          : (guardado && Array.isArray(guardado.linhas) && Date.now() - guardado.em < 86400000 ? guardado.linhas : null);
+        if (!v) { if (guardado) C.local.remover(chaveRascunho(ano)); return []; }
         return v.filter((x) => x && typeof x === 'object').map((x) => {
           const l = novaLinha({
             nomeGuerra: typeof x.nomeGuerra === 'string' ? x.nomeGuerra : '',
@@ -76,7 +79,7 @@
         });
       }
       function salvar() {
-        if (linhas.every(vazia)) C.local.remover(chaveRascunho(ano)); else C.local.set(chaveRascunho(ano), linhas);
+        if (linhas.every(vazia)) C.local.remover(chaveRascunho(ano)); else C.local.set(chaveRascunho(ano), { em: Date.now(), linhas });
       }
       function garantirLinhaVazia() {
         if (!linhas.length || !vazia(linhas[linhas.length - 1])) linhas.push(novaLinha());
@@ -186,7 +189,12 @@
             const achados = separarLista(area.value);
             if (!achados.length) { ui.montar(aviso, ui.aviso('Nenhum nome encontrado no texto.')); return; }
             tirarVazias();
-            achados.forEach((a) => linhas.push(novaLinha({ nomeGuerra: a.nomeGuerra.slice(0, 200), posto: a.posto || postoPadrao })));
+            achados.forEach((a) => {
+              const l = novaLinha({ nomeGuerra: a.nomeGuerra, posto: a.posto || postoPadrao });
+              const e = validarNomeGuerra(a.nomeGuerra);
+              if (e) { l.estado = 'ERRO'; l.erro = e; }
+              linhas.push(l);
+            });
             garantirLinhaVazia(); salvar();
             pintar(colarEl, null);
             desenharLinhas(); atualizarBotao();
@@ -227,6 +235,21 @@
 
       async function enviar() {
         if (enviando) return;
+        // Confere a lista antes de enviar: repetidas idênticas contam uma vez; nome inválido ou repetido com dados diferentes trava.
+        const conf = conferirLista(linhas);
+        let juntou = 0;
+        if (conf.descartar.length) { linhas = linhas.filter((l, i) => conf.descartar.indexOf(i) < 0); juntou = conf.descartar.length; }
+        const conf2 = juntou ? conferirLista(linhas) : conf;
+        if (Object.keys(conf2.erros).length) {
+          linhas = linhas.map((l, i) => (conf2.erros[i] ? Object.assign({}, l, { estado: 'ERRO', erro: conf2.erros[i] }) : l));
+          salvar(); desenharLinhas(); atualizarBotao();
+          const n = Object.keys(conf2.erros).length;
+          ui.montar(msgs, ui.erro('Nada foi enviado ainda. ' + n + (n === 1 ? ' linha precisa' : ' linhas precisam') + ' de correção — veja as marcadas.'));
+          const primeira = listaEl.querySelector('[aria-invalid="true"]');
+          if (primeira) primeira.focus();
+          return;
+        }
+        if (juntou) { salvar(); desenharLinhas(); }
         const { itens, indices } = itensDasLinhas(paraEnvio(), ano);
         if (!itens.length) { if (linhas.some((l) => l.estado === 'GRAVADA')) finalizar(); return; }
         enviando = true; falhaRede = false; travar(true); atualizarBotao();
@@ -261,7 +284,7 @@
             linhas = aplicarResultado(linhas, lote.indices, ok);
           } else {
             linhas = aplicarResultado(linhas, lote.indices, res);
-            C.local.set(chaveAcumulo(ano), somar(C.local.get(chaveAcumulo(ano)), estadoSucesso(res, lote.itens.length)));
+            C.local.set(chaveAcumulo(ano), somar(C.local.get(chaveAcumulo(ano)), estadoSucesso(res, lote.itens.length, lote.itens)));
           }
           salvar();
         }

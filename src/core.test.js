@@ -55,3 +55,12 @@ test('postoSeguinte e constantes', () => {
   assert.equal(c.postoSeguinte('Cel'), null);
   assert.equal(c.CONFIG.ANO_INICIAL, 1990);
 });
+
+test('validarNomeGuerra', () => {
+  assert.equal(c.validarNomeGuerra('Li'), null);
+  assert.match(c.validarNomeGuerra('A'), /2 letras/);
+  assert.match(c.validarNomeGuerra('   '), /2 letras/);
+  assert.match(c.validarNomeGuerra('x'.repeat(201)), /200/);
+  const ok = { nomeGuerra:'SILVA', turma:1998, ano:2009, postos:['Cap'], funcoes:['INSTRUTOR'] };
+  assert.match(c.validarItem({ ...ok, nomeGuerra:'A' }, { exigeTurma:true }, 2026).erros[0], /2 letras/);
+});

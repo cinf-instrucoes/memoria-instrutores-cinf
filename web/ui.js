@@ -122,11 +122,10 @@ const ui = (function () {
     return el('div', { class: 'lacuna' }, el('span', { class: 'lacuna-texto' }, '⚠ ' + texto), acao || null);
   }
 
-  // Ação secundária: linha numerada ("02 Lembrar de colegas"), separada das outras por filetes.
+  // Ação secundária ("Lembrar de colegas →"), separada das outras por filetes. Sem numeração: números sugerem totais.
   function listaAcoes(itens) {
     return el('div', { class: 'lista-acoes' }, itens.map((it) =>
       el('button', { type: 'button', class: 'acao-linha', onclick: () => it.onClick() },
-        el('span', { class: 'acao-num', 'aria-hidden': 'true' }, it.numero),
         el('span', { class: 'acao-texto' }, it.texto),
         el('span', { class: 'acao-seta', 'aria-hidden': 'true' }, '→'))));
   }

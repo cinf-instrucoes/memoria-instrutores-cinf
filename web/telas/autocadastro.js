@@ -33,19 +33,27 @@ window.TelaAutocadastro = {
       const opcoesAno = [{ valor: '', rotulo: 'Escolha o ano…' }]
         .concat(R.anosEntre(CONFIG.ANO_INICIAL, d.anoAtual).map((a) => ({ valor: a, rotulo: String(a) })));
 
+      let promocaoLimpa = false;
+      // Mudou o período e a promoção ficou de fora: limpa na hora (a escolha é refeita no passo do posto).
+      function ajustarPromocao(p) {
+        if (p.anoPromocao !== null && ((p.chegada !== null && p.anoPromocao < p.chegada) || (p.saida !== null && p.anoPromocao > p.saida))) {
+          p.anoPromocao = null; promocaoLimpa = true;
+        }
+      }
       function atualizar() {
         const completos = r.periodos.every((p) => p.chegada !== null && p.saida !== null);
-        const v = completos ? validarPeriodos(r.periodos, d.anoAtual) : { erros: [], avisos: [] };
+        const v = completos ? validarPeriodos(r.periodos, d.anoAtual, sj.turma) : { erros: [], avisos: [] };
         const filhos = v.erros.map((e) => ui.erro(e)).concat(v.avisos.map((a) => ui.aviso(a)));
+        if (promocaoLimpa) filhos.push(ui.aviso('A promoção que você tinha marcado ficou fora do período e foi retirada. Marque de novo no próximo passo, se for o caso.'));
         btn.disabled = !(completos && v.erros.length === 0);
         ui.montar(painel, pilha(filhos));
       }
       function desenharLista() {
         ui.montar(lista, pilha(r.periodos.map((p, i) => ui.ficha(r.periodos.length > 1 ? 'Período ' + (i + 1) : null, [
           ui.campo({ id: 'p' + i + '-chegada', rotulo: 'Cheguei em', tipo: 'select', opcoes: opcoesAno, valor: p.chegada === null ? '' : p.chegada,
-            onInput: (v) => { p.chegada = numeroOuNull(v); gravar(); atualizar(); } }),
+            onInput: (v) => { p.chegada = numeroOuNull(v); ajustarPromocao(p); gravar(); atualizar(); } }),
           ui.campo({ id: 'p' + i + '-saida', rotulo: 'Saí em', tipo: 'select', opcoes: opcoesAno, valor: p.saida === null ? '' : p.saida,
-            onInput: (v) => { p.saida = numeroOuNull(v); gravar(); atualizar(); } }),
+            onInput: (v) => { p.saida = numeroOuNull(v); ajustarPromocao(p); gravar(); atualizar(); } }),
           r.periodos.length > 1 ? ui.botao('Remover este período', () => { r.periodos.splice(i, 1); gravar(); desenharLista(); atualizar(); }, { tipo: 'secundario' }) : null
         ]))));
       }
@@ -100,7 +108,7 @@ window.TelaAutocadastro = {
       return anosDoRegistro().every((a) => {
         const s = r.funcoesPorAno[a];
         if (!s) return true;
-        return s.funcoes.length > 0 && (!s.funcoes.includes('OUTRA') || String(s.funcaoOutra || '').trim() !== '');
+        return s.funcoes.length > 0 && (!s.funcoes.includes('OUTRA') || (String(s.funcaoOutra || '').trim() !== '' && String(s.funcaoOutra).length <= 200));
       });
     }
     function passoFuncao() {
@@ -126,6 +134,7 @@ window.TelaAutocadastro = {
             if (!s.funcoes.includes('OUTRA')) { ui.montar(outra, ui.el('span', null)); return; }
             ui.montar(outra, ui.campo({
               id: 'fo-' + a, rotulo: 'Descreva a função', tipo: 'text', maxlength: 200, valor: s.funcaoOutra || '',
+              erro: String(s.funcaoOutra || '').length > 200 ? 'Máximo de 200 caracteres.' : null,
               onInput: (v) => { s.funcaoOutra = v; gravar(); checar(); }, onEnter: () => document.activeElement.blur()
             }));
           }
@@ -245,7 +254,7 @@ window.TelaAutocadastro = {
         // Quem veio de #colegas/<ano> sem identificação volta para lá (cinf.retorno); senão segue para o ano do registro.
         const retorno = C.local.get('cinf.retorno');
         C.local.remover('cinf.retorno');
-        C.local.set('cinf.sucesso', Object.assign(estadoSucesso(res, itens.length), { proximo: retorno && typeof retorno.hash === 'string' && retorno.ate > Date.now() && /^#colegas(\/\d{4})?$/.test(retorno.hash) ? retorno.hash : '#colegas/' + itens[0].ano }));
+        C.local.set('cinf.sucesso', Object.assign(estadoSucesso(res, itens.length, r.modo === 'PARA_OUTRO' ? itens : undefined), { proximo: retorno && typeof retorno.hash === 'string' && retorno.ate > Date.now() && /^#colegas(\/\d{4})?$/.test(retorno.hash) ? retorno.hash : '#colegas/' + itens[0].ano }));
         C.ir('#sucesso');
       }
 

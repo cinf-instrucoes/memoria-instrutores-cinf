@@ -12,7 +12,7 @@ window.TelaInicio = {
           ui.el('p', { class: 'lede' }, 'Registre seus anos e lembre de colegas. Leva poucos minutos.')),
         ui.el('div', { class: 'inicio-acoes' },
           ui.botao('Registrar meus anos', () => C.ir('#identificacao')),
-          ui.listaAcoes([{ numero: '02', texto: 'Lembrar de colegas', onClick: () => C.ir('#colegas') }])))
+          ui.listaAcoes([{ texto: 'Lembrar de colegas', onClick: () => C.ir('#colegas') }])))
     }));
   }
 };

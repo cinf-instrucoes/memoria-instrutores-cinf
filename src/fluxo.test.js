@@ -89,3 +89,44 @@ test('estadoSucesso_marca_jaRecebido', () => {
   assert.equal(f.estadoSucesso({ ok: true, itens: [] }, 2).jaRecebido, true);
   assert.equal(f.estadoSucesso({ ok: true, itens: [{ ok: true }] }, 1).jaRecebido, false);
 });
+
+// ---- achados do QA (7/12/2026) ----
+const L = (nomeGuerra, extra = {}) => ({ nomeGuerra, posto:'Cap', funcao:'INSTRUTOR', turma:null, ...extra });
+test('sucesso_de_colegas_e_igual_para_novo_e_ja_lembrado', () => {
+  const itens = [{ nomeGuerra:'LIMA', turma:null, ano:2009, postos:['Cap'], funcoes:['INSTRUTOR'] },
+    { nomeGuerra:'VIEGAS', turma:null, ano:2009, postos:['Cap'], funcoes:['INSTRUTOR'] }];
+  // LIMA já existia (sem token); VIEGAS é novo (com token): a tela mostra a mesma coisa.
+  const e = f.estadoSucesso({ ok:true, itens:[{ok:true},{ok:true}], avisar:[{ rotulo:'Cap VIEGAS', token:'t9' }] }, 2, itens);
+  assert.equal(e.gravados, 2); assert.equal(e.aConfirmar, 2);
+  assert.deepEqual(e.avisar.map(a => a.rotulo), ['Cap LIMA', 'Cap VIEGAS']);
+  assert.equal(e.avisar[0].token, null); assert.equal(e.avisar[1].token, 't9');
+  assert.notEqual(e.avisar[0].id, e.avisar[1].id);
+  const m = f.marcarAvisado(e, e.avisar[0].id);
+  assert.deepEqual(m.avisar.map(a => a.avisado), [true, false]);
+});
+test('sucesso_de_colegas_so_conta_itens_gravados_e_junta_mesma_pessoa', () => {
+  const it = (nome, ano) => ({ nomeGuerra:nome, turma:null, ano, postos:['Maj'], funcoes:['INSTRUTOR'] });
+  const e = f.estadoSucesso({ ok:true, itens:[{ok:true},{ok:true},{ok:false,erros:['x']}], avisar:[] }, 3, [it('COSTA',2009), it('COSTA',2010), it('ROCHA',2009)]);
+  assert.equal(e.aConfirmar, 2); assert.deepEqual(e.avisar.map(a => a.rotulo), ['Maj COSTA']);
+});
+test('periodo_antes_de_turma_mais_5_e_erro_na_hora', () => {
+  assert.match(f.validarPeriodos([P(2009, 2010)], 2026, 2005).erros.join(), /2010 ou depois/);
+  assert.deepEqual(f.validarPeriodos([P(2010, 2011)], 2026, 2005).erros, []);
+  assert.deepEqual(f.validarPeriodos([P(2009, 2010)], 2026, null).erros, []);
+});
+test('lista_junta_repetidas_identicas', () => {
+  const r = f.conferirLista([L('ECO'), L('Eco'), L('LIMA')]);
+  assert.deepEqual(r.descartar, [1]); assert.deepEqual(r.erros, {});
+});
+test('lista_barra_mesmo_nome_com_dados_diferentes', () => {
+  const r = f.conferirLista([L('COSTA', { posto:'Maj' }), L('LIMA'), L('COSTA')]);
+  assert.deepEqual(r.descartar, []);
+  assert.match(r.erros[0], /dados diferentes/); assert.match(r.erros[2], /dados diferentes/); assert.equal(r.erros[1], undefined);
+  // duas turmas diferentes = duas pessoas
+  assert.deepEqual(f.conferirLista([L('SILVA', { turma:1995 }), L('SILVA', { turma:1998 })]).erros, {});
+});
+test('lista_barra_nome_curto_e_longo_e_ignora_gravadas_e_vazias', () => {
+  const r = f.conferirLista([L('A'), L('x'.repeat(201)), L('   '), L('ECO', { estado:'GRAVADA' }), L('ECO')]);
+  assert.match(r.erros[0], /2 letras/); assert.match(r.erros[1], /200/);
+  assert.equal(r.erros[2], undefined); assert.equal(r.erros[4], undefined); assert.deepEqual(r.descartar, []);
+});

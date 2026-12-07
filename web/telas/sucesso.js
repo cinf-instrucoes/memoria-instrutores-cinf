@@ -1,4 +1,4 @@
-// Registro gravado (#sucesso): lê cinf.sucesso = {gravados, enviados, aConfirmar, avisar:[{rotulo, token, avisado}], proximo}.
+// Registro gravado (#sucesso): lê cinf.sucesso = {gravados, enviados, aConfirmar, avisar:[{id, rotulo, token|null, avisado}], proximo}.
 // "Avisar" grava marcarAvisado ANTES de o link do WhatsApp abrir; ao voltar, o item aparece como "avisado ✓".
 window.TelaSucesso = {
   render(raiz) {
@@ -10,22 +10,24 @@ window.TelaSucesso = {
     if (!valido) { C.ir('#inicio'); return; }
     let estado = bruto;
     const proximo = typeof estado.proximo === 'string' && /^#(inicio|colegas)(\/\d{4})?$/.test(estado.proximo) ? estado.proximo : '#inicio';
-    const itens = estado.avisar.filter((a) => a && typeof a.token === 'string' && typeof a.rotulo === 'string');
+    const idDe = (a) => a.id || a.token;
+    const itens = estado.avisar.filter((a) => a && typeof idDe(a) === 'string' && typeof a.rotulo === 'string' && (a.token === null || a.token === undefined || typeof a.token === 'string'));
     const listaEl = ui.el('div', { class: 'pilha' });
 
     function limpar(c) { while (c.firstChild) c.removeChild(c.firstChild); }
-    const linkAviso = (a) => linkWhatsApp(textoPedidoConfirmacao(a.rotulo, urlConfirmacao(C.URL_SITE, a.token)));
+    // Com link pessoal só para quem é novo no registro; os demais recebem o link geral (quem avisa não vê a diferença).
+    const linkAviso = (a) => linkWhatsApp(textoPedidoConfirmacao(a.rotulo, a.token ? urlConfirmacao(C.URL_SITE, a.token) : C.URL_SITE));
 
     function avisar(a) {
       // Grava antes de abrir: o link (âncora real, target _blank) abre depois deste handler.
-      estado = marcarAvisado(estado, a.token);
+      estado = marcarAvisado(estado, idDe(a));
       C.local.set(CHAVE, estado);
       // Redesenha depois: tirar a âncora do DOM durante o clique cancelaria a navegação.
       setTimeout(pintar, 400);
     }
 
     function itemEl(a) {
-      const atual = (estado.avisar.find((x) => x.token === a.token) || a);
+      const atual = (estado.avisar.find((x) => idDe(x) === idDe(a)) || a);
       const ancora = (texto, tipo) => ui.el('a', {
         class: 'botao botao-' + tipo, href: linkAviso(a), target: '_blank', rel: 'noopener', onclick: () => avisar(a)
       }, texto);

@@ -54,6 +54,9 @@ function validarItem(item, opcoes, anoAtual) {
   const postos = item.postos || [];
   const funcoes = item.funcoes || [];
 
+  const erroNome = validarNomeGuerra(item.nomeGuerra);
+  if (erroNome) erros.push(erroNome);
+
   // ano
   const anoOk = Number.isInteger(ano);
   if (!anoOk) erros.push('Informe o ano em que serviu como instrutor.');
@@ -98,6 +101,14 @@ function validarItem(item, opcoes, anoAtual) {
     avisos.push('Comandante do Curso como Capitão é incomum; confira o posto.');
   }
   return { erros, avisos };
+}
+
+// Mensagem (pt-BR) se o nome de guerra não serve, ou null. Limite igual ao do servidor.
+function validarNomeGuerra(nome) {
+  const t = String(nome == null ? '' : nome).trim();
+  if (t.length < 2) return 'O nome de guerra precisa ter ao menos 2 letras.';
+  if (t.length > 200) return 'O nome de guerra é longo demais (máximo 200 caracteres).';
+  return null;
 }
 
 function validarProgressao(passagens) {
@@ -163,6 +174,7 @@ function rotulo(postos, nomeGuerra, turma) {
 }
 
 if (typeof module !== 'undefined') module.exports = {
+  validarNomeGuerra,
   POSTOS, FUNCOES, FUNCOES_DESC, ROTULOS_STATUS, ROTULO_AUTODECLARADO, CONFIG,
   normalizarNomeGuerra, semAcento, chaveNome, normalizarWhatsApp, postoSeguinte,
   validarItem, validarProgressao, parecidos, separarLista, rotulo, rotuloCurto
