@@ -125,6 +125,56 @@ function resumoCobertura(quadro) {
   };
 }
 
+// Painel do gestor ---------------------------------------------------------------------------
+
+// Situação de um ano no quadro: 'cmt' (há Cmt confirmado), 'instrutores' (há gente confirmada, mas sem Cmt) ou 'vazio'.
+function situacaoDoAno(a) {
+  if (a.cmt.length > 0) return 'cmt';
+  if (a.qema2.length + a.instrutores.length + a.outros.length > 0) return 'instrutores';
+  return 'vazio';
+}
+
+// Agrupa o quadro por década. `anos` traz as 10 posições (dígito 0-9); anos fora do quadro (antes do início ou
+// depois do ano atual) ficam com situacao 'fora'. `total` e `comCmt` contam só os anos que existem no quadro.
+function porDecada(quadro) {
+  if (!quadro.length) return [];
+  const porAno = new Map(quadro.map((a) => [a.ano, a]));
+  const menor = Math.min.apply(null, quadro.map((a) => a.ano));
+  const maior = Math.max.apply(null, quadro.map((a) => a.ano));
+  const decadas = [];
+  for (let d = Math.floor(menor / 10) * 10; d <= maior; d += 10) {
+    const anos = [];
+    for (let i = 0; i < 10; i++) {
+      const a = porAno.get(d + i);
+      anos.push({ ano: d + i, situacao: a ? situacaoDoAno(a) : 'fora' });
+    }
+    const existentes = anos.filter((x) => x.situacao !== 'fora');
+    decadas.push({ decada: d, rotulo: d + 's', anos, total: existentes.length, comCmt: existentes.filter((x) => x.situacao === 'cmt').length });
+  }
+  return decadas;
+}
+
+// Quantas passagens há em cada situação (para os números do painel).
+function contagemStatus(publico) {
+  const c = { total: 0, confirmado: 0, pendente: 0, divergente: 0, rejeitado: 0 };
+  publico.passagens.forEach((p) => {
+    c.total++;
+    const k = String(p.status).toLowerCase();
+    if (k in c && k !== 'total') c[k]++;
+  });
+  return c;
+}
+
+// Passagens que pedem decisão (divergentes antes das a confirmar; dentro de cada grupo, do ano mais recente ao mais antigo).
+function paraDecidir(quadro, limite) {
+  const todos = [];
+  quadro.forEach((a) => a.aConfirmar.forEach((p) => todos.push({ passagemId: p.passagemId, rotulo: p.rotulo, ano: a.ano, status: p.status, rotuloStatus: p.rotuloStatus })));
+  const peso = (x) => (x.status === 'DIVERGENTE' ? 0 : 1);
+  const ordenados = todos.map((x, i) => ({ x, i })).sort((a, b) => peso(a.x) - peso(b.x) || a.i - b.i).map((o) => o.x);
+  return { itens: ordenados.slice(0, limite), total: ordenados.length };
+}
+
 if (typeof module !== 'undefined') module.exports = {
-  rotulo, rotuloCurto, montarQuadro, resumoAno, sugerirParaAno, continuaram, postoMaisComum, anoDeAbertura, resumoCobertura
+  rotulo, rotuloCurto, montarQuadro, resumoAno, sugerirParaAno, continuaram, postoMaisComum, anoDeAbertura, resumoCobertura,
+  situacaoDoAno, porDecada, contagemStatus, paraDecidir
 };
