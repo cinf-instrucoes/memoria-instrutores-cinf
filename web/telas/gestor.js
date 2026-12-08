@@ -9,22 +9,10 @@ window.TelaGestor = {
     const vigente = () => location.hash === ancora;
     const MARCA = 'MEMÓRIA DOS INSTRUTORES · PAINEL DO GESTOR';
     const RODAPE = 'Painel interno · não divulgar este link';
-    const LIMITE_DECIDIR = 10;
     const el = ui.el;
 
-    const SITUACAO = {
-      cmt: { classe: 'cel-cmt', texto: 'Cmt registrado' },
-      instrutores: { classe: 'cel-instrutores', texto: 'só instrutores registrados' },
-      vazio: { classe: 'cel-vazio', texto: 'nada registrado' },
-      fora: { classe: 'cel-fora', texto: 'ainda não chegou' }
-    };
-
     function tela(corpo, direita, acao) {
-      ui.montar(raiz, ui.tela({ larga: true, marca: MARCA, direita, rodape: RODAPE, titulo: 'Visão geral do registro', corpo, acao }));
-    }
-
-    function painel(titulo, filhos, extra) {
-      return el('section', { class: 'painel' + (extra ? ' ' + extra : '') }, el('h2', { class: 'painel-titulo' }, titulo), filhos);
+      ui.montar(raiz, ui.tela({ larga: true, marca: MARCA, direita, rodape: RODAPE, titulo: 'Registros', corpo, acao }));
     }
 
     function kpi(rotulo, valor, tom) {
@@ -33,59 +21,77 @@ window.TelaGestor = {
         el('span', { class: 'kpi-valor' }, String(valor)));
     }
 
-    function barras(decadas) {
-      return painel('Cmt do Curso identificado, por década', el('div', { class: 'barras' }, decadas.map((d) => {
-        const texto = d.comCmt + '/' + d.total;
-        return el('div', { class: 'barra-linha' },
-          el('span', { class: 'barra-rotulo' }, d.rotulo),
-          el('progress', { class: 'barra', max: d.total || 1, value: d.comCmt, 'aria-label': d.rotulo + ': Cmt identificado em ' + d.comCmt + ' de ' + d.total + ' anos' }, texto),
-          el('span', { class: 'barra-valor', 'aria-hidden': 'true' }, texto));
-      })));
+    const SITUACOES = [
+      { valor: '', rotulo: 'Todas' },
+      { valor: 'CONFIRMADO', rotulo: ROTULOS_STATUS.CONFIRMADO },
+      { valor: 'PENDENTE', rotulo: ROTULOS_STATUS.PENDENTE },
+      { valor: 'DIVERGENTE', rotulo: ROTULOS_STATUS.DIVERGENTE }
+    ];
+
+    function tabela(linhas) {
+      if (!linhas.length) return el('p', { class: 'campo-nota' }, 'Nenhum registro com esses filtros.');
+      const cab = ['Ano', 'Posto', 'Nome', 'Turma', 'Função', 'Situação'];
+      return el('div', { class: 'tabela-rolagem' }, el('table', { class: 'tabela-registro' },
+        el('thead', null, el('tr', null, cab.map((c) => el('th', { scope: 'col' }, c)))),
+        el('tbody', null, linhas.map((l) => el('tr', null,
+          el('td', null, String(l.ano)),
+          el('td', null, l.posto),
+          el('td', null, l.nome),
+          el('td', null, l.turma == null ? '—' : String(l.turma)),
+          el('td', null, l.funcao),
+          el('td', null, ui.selo(l.status, l.autodeclarado)))))));
     }
 
-    function regua(decadas) {
-      const cab = el('tr', null, el('td', { class: 'regua-canto' }),
-        Array.from({ length: 10 }, (_, i) => el('th', { scope: 'col', class: 'regua-digito', 'aria-label': 'final ' + i }, String(i))));
-      const linhas = decadas.map((d) => el('tr', null,
-        el('th', { scope: 'row', class: 'regua-decada' }, d.rotulo),
-        d.anos.map((a) => {
-          const s = SITUACAO[a.situacao];
-          return el('td', { class: 'cel ' + s.classe, 'aria-label': a.situacao === 'fora' ? null : 'ano ' + a.ano + ': ' + s.texto, 'aria-hidden': a.situacao === 'fora' ? 'true' : null });
-        })));
-      const legenda = el('ul', { class: 'legenda' },
-        el('li', null, el('span', { class: 'cel cel-cmt', 'aria-hidden': 'true' }), 'Cmt registrado'),
-        el('li', null, el('span', { class: 'cel cel-instrutores', 'aria-hidden': 'true' }), 'só instrutores'),
-        el('li', null, el('span', { class: 'cel cel-vazio', 'aria-hidden': 'true' }), 'nada ainda'));
-      return painel('Régua de anos', [
-        el('table', { class: 'regua' }, el('caption', { class: 'so-leitor' }, 'Anos por década, de 1990 até hoje'), el('thead', null, cab), el('tbody', null, linhas)),
-        legenda
-      ]);
-    }
-
-    function decidir(r) {
-      const lista = r.itens.length
-        ? el('ul', { class: 'decidir' }, r.itens.map((x) => el('li', { class: 'decidir-item' },
-          el('div', { class: 'decidir-texto' }, el('span', { class: 'decidir-nome' }, x.rotulo), el('span', { class: 'decidir-ano' }, String(x.ano))),
-          ui.selo(x.status, false))))
-        : el('p', null, 'Nada para decidir agora.');
-      const mais = r.total > r.itens.length ? el('p', { class: 'campo-nota' }, 'E mais ' + (r.total - r.itens.length) + ' no quadro completo.') : null;
-      return painel('Para decidir', [lista, mais], 'painel-largo');
+    function baixar(linhas) {
+      const blob = new Blob([csvDoRegistro(linhas)], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const h = new Date();
+      const dois = (n) => String(n).padStart(2, '0');
+      const a = el('a', { href: url, download: 'registro-cinf-' + h.getFullYear() + '-' + dois(h.getMonth() + 1) + '-' + dois(h.getDate()) + '.csv' });
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
     function desenhar(d) {
-      const quadro = montarQuadro(d.publico, C.ANO_INICIAL, d.anoAtual);
-      const cob = resumoCobertura(quadro);
       const st = contagemStatus(d.publico);
-      const decadas = porDecada(quadro);
+      const todas = linhasDoRegistro(d.publico);
+      const anos = Array.from(new Set(todas.map((l) => l.ano))).sort((a, b) => b - a);
+      const f = { ano: null, nome: '', status: '' };
+      let filtradas = todas;
+      const contagem = el('p', { class: 'campo-nota', role: 'status' });
+      const lista = el('div', { class: 'tabela-lista' });
+
+      function redesenhar() {
+        filtradas = filtrarLinhas(todas, f);
+        contagem.textContent = 'Mostrando ' + filtradas.length + ' de ' + todas.length + ' registros';
+        lista.replaceChildren(tabela(filtradas));
+      }
+
+      const campoAno = ui.campo({ id: 'f-ano', rotulo: 'Ano', tipo: 'select',
+        opcoes: [{ valor: '', rotulo: 'Todos' }].concat(anos.map((a) => ({ valor: a, rotulo: String(a) }))),
+        onInput: (v) => { f.ano = v === '' ? null : Number(v); redesenhar(); } });
+      const campoNome = ui.campo({ id: 'f-nome', rotulo: 'Nome', tipo: 'text', onInput: (v) => { f.nome = v; redesenhar(); } });
+      campoNome.entrada.setAttribute('placeholder', 'Parte do nome');
+      const campoSit = ui.campo({ id: 'f-situacao', rotulo: 'Situação', tipo: 'select', opcoes: SITUACOES,
+        onInput: (v) => { f.status = v; redesenhar(); } });
+      redesenhar();
+
       tela([
         el('div', { class: 'kpis' }, [
-          kpi('Anos com Cmt', cob.anosComCmt + '/' + cob.anos),
-          kpi('Militares', cob.militares),
+          kpi('Registros', st.total),
+          kpi('Militares', d.publico.militares.length),
           kpi('A confirmar', st.pendente, 'ambar'),
           kpi('Informações diferentes', st.divergente, 'vermelho')
         ]),
-        el('div', { class: 'painel-grade' }, [barras(decadas), regua(decadas), decidir(paraDecidir(quadro, LIMITE_DECIDIR))]),
-        el('div', { class: 'gestor-acao' }, ui.botao('Ver o quadro completo', () => C.ir('#quadro/' + encodeURIComponent(chave))))
+        el('div', { class: 'filtros' }, [campoAno, campoNome, campoSit]),
+        contagem,
+        lista,
+        el('div', { class: 'gestor-acao' }, [
+          ui.botao('Baixar (CSV)', () => baixar(filtradas)),
+          ui.botao('Ver o quadro por ano', () => C.ir('#quadro/' + encodeURIComponent(chave)))
+        ])
       ], C.ANO_INICIAL + ' — ' + d.anoAtual);
     }
 

@@ -127,22 +127,6 @@ test('anoDeAbertura e resumoCobertura', () => {
   assert.deepEqual(q.resumoCobertura(quadro), { anos: 3, anosComCmt: 1, anosComQema2: 1, militares: 3, aConfirmar: 1, anosSemCmt: [2010, 2008] });
 });
 
-test('porDecada: situação por ano, totais e anos fora do quadro', () => {
-  const p = pub([mil('a', 'A'), mil('b', 'B'), mil('c', 'C')], [
-    pas('1', 'a', 1999, { funcoes: ['CMT'] }), pas('2', 'b', 2000), pas('3', 'c', 2001, { funcoes: ['CMT'], status: 'PENDENTE' }),
-    pas('4', 'a', 2002, { funcoes: ['QEMA2'] })
-  ]);
-  const d = q.porDecada(q.montarQuadro(p, 1998, 2003));
-  assert.deepEqual(d.map((x) => x.rotulo), ['1990s', '2000s']);
-  assert.equal(d[0].anos.length, 10);
-  assert.deepEqual([d[0].total, d[0].comCmt], [2, 1]); // 1998 e 1999
-  assert.deepEqual([d[1].total, d[1].comCmt], [4, 0]); // 2000 a 2003
-  assert.deepEqual(d[0].anos.slice(7).map((x) => x.situacao), ['fora', 'vazio', 'cmt']);
-  assert.deepEqual(d[1].anos.slice(0, 5).map((x) => x.situacao), ['instrutores', 'vazio', 'instrutores', 'vazio', 'fora']);
-  assert.equal(d[1].anos[9].ano, 2009);
-  assert.deepEqual(q.porDecada([]), []);
-});
-
 test('contagemStatus conta por status', () => {
   const p = pub([mil('a', 'A')], [
     pas('1', 'a', 2000), pas('2', 'a', 2001, { status: 'PENDENTE' }), pas('3', 'a', 2002, { status: 'PENDENTE' }),
@@ -152,16 +136,27 @@ test('contagemStatus conta por status', () => {
   assert.deepEqual(q.contagemStatus(pub([], [])), { total: 0, confirmado: 0, pendente: 0, divergente: 0, rejeitado: 0 });
 });
 
-test('paraDecidir: divergentes primeiro, depois a confirmar, com limite e total', () => {
-  const p = pub([mil('a', 'A'), mil('b', 'B'), mil('c', 'C')], [
-    pas('1', 'a', 2001, { status: 'PENDENTE' }), pas('2', 'b', 2003, { status: 'PENDENTE' }),
-    pas('3', 'c', 2000, { status: 'DIVERGENTE' }), pas('4', 'a', 2002)
-  ]);
-  const quadro = q.montarQuadro(p, 2000, 2003);
-  const r = q.paraDecidir(quadro, 2);
-  assert.equal(r.total, 3);
-  assert.deepEqual(r.itens.map((x) => x.passagemId), ['3', '2']);
-  assert.deepEqual(r.itens[0], { passagemId: '3', rotulo: 'Cap C', ano: 2000, status: 'DIVERGENTE', rotuloStatus: 'há informações diferentes' });
-  assert.equal(q.paraDecidir(quadro, 10).itens.length, 3);
-  assert.deepEqual(q.paraDecidir([], 10), { itens: [], total: 0 });
+const P = pub([mil('m1', 'SILVA', 1998), mil('m2', 'ARAÚJO'), mil('m3', '=CMD')], [
+  pas('p1', 'm1', 2009, { postos: ['Cap', 'Maj'], autodeclarado: true }),
+  pas('p2', 'm2', 2010, { postos: ['TC'], funcoes: ['QEMA2'], status: 'PENDENTE' }),
+  pas('p3', 'm3', 2009, { postos: ['Maj'], funcoes: ['OUTRA'], funcaoOutra: 'Chefe; adjunto', status: 'DIVERGENTE' })]);
+test('linhas_do_registro', () => {
+  const l = q.linhasDoRegistro(P);
+  assert.deepEqual(l.map((x) => [x.ano, x.nome]), [[2010, 'ARAÚJO'], [2009, '=CMD'], [2009, 'SILVA']]);
+  assert.deepEqual(l[2], { passagemId: 'p1', ano: 2009, posto: 'Cap/Maj', nome: 'SILVA', turma: 1998, funcao: 'Instrutor',
+    status: 'CONFIRMADO', situacao: 'confirmado', autodeclarado: true });
+  assert.equal(l[0].situacao, 'a confirmar');
+});
+test('filtrar_por_nome_ignora_acento_e_caixa', () => {
+  const l = q.linhasDoRegistro(P);
+  assert.deepEqual(q.filtrarLinhas(l, { ano: null, nome: 'araujo', status: '' }).map((x) => x.nome), ['ARAÚJO']);
+  assert.equal(q.filtrarLinhas(l, { ano: 2009, nome: '', status: '' }).length, 2);
+  assert.deepEqual(q.filtrarLinhas(l, { ano: null, nome: '', status: 'DIVERGENTE' }).map((x) => x.nome), ['=CMD']);
+});
+test('csv_neutraliza_formula', () => {
+  const csv = q.csvDoRegistro(q.linhasDoRegistro(P));
+  assert.equal(csv, '\ufeffAno;Posto;Nome;Turma;Função;Situação\r\n'
+    + '2010;TC;ARAÚJO;;QEMA 2;a confirmar\r\n'
+    + "2009;Maj;'=CMD;;\"Chefe; adjunto\";há informações diferentes\r\n"
+    + '2009;Cap/Maj;SILVA;1998;Instrutor;confirmado (autodeclarado)');
 });

@@ -37,7 +37,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* Rótulos, contadores e botões: condensada, maiúsculas, espaçada. */
 .marca, .etapa, .rotulo-secao, .botao, .linha-rotulo, .divisor, .lacuna-texto, .selo, .registro-barra,
-.acao-num, .kpi-rotulo, .painel-titulo, .barra-rotulo, .barra-valor, .regua-digito, .regua-decada, .legenda, .decidir-ano {
+.acao-num, .kpi-rotulo, .painel-titulo {
   font-family: var(--cond); font-stretch: condensed; text-transform: uppercase; letter-spacing: .08em;
 }
 
@@ -256,44 +256,13 @@ a.botao { text-decoration: none; }
 .kpi-vermelho { background: var(--div-fundo); }
 .kpi-vermelho .kpi-rotulo, .kpi-vermelho .kpi-valor { color: var(--div); }
 
-.painel-grade { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
-.painel { display: flex; flex-direction: column; gap: .75rem; background: var(--papel-2); border: 1.5px solid var(--tinta); padding: 1rem; min-width: 0; }
-.painel-titulo { font-size: .9375rem; font-weight: 700; color: var(--tinta); }
-
-.barras { display: flex; flex-direction: column; gap: .75rem; }
-.barra-linha { display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) 3rem; align-items: center; gap: .5rem; }
-.barra-rotulo { font-weight: 700; font-size: .9375rem; }
-.barra-valor { font-weight: 700; font-size: .9375rem; text-align: right; }
-.barra {
-  -webkit-appearance: none; appearance: none; width: 100%; height: 1.25rem; border: 1px solid var(--tinta); border-radius: 0;
-  background: #fff; color: var(--azul); overflow: hidden;
-}
-.barra::-webkit-progress-bar { background: #fff; }
-.barra::-webkit-progress-value { background: var(--azul); }
-.barra::-moz-progress-bar { background: var(--azul); }
-
-.regua { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 2px; }
-.regua-decada { width: 3.25rem; text-align: left; font-size: .875rem; font-weight: 700; padding: 0; }
-.regua-digito { font-size: .75rem; font-weight: 700; color: var(--tinta-2); padding: 0; text-align: center; }
-.regua-canto { width: 3.25rem; }
-.cel { height: 1.5rem; padding: 0; border: 1px solid var(--tinta); background: #fff; }
-.cel-cmt { background: var(--azul); border-color: var(--azul); }
-.cel-instrutores { background: var(--azul-claro); border-color: var(--azul); }
-.cel-vazio { background: #fff; border-color: var(--filete); }
-.cel-fora { background: transparent; border: 1px dashed var(--filete); }
-.legenda { display: flex; flex-wrap: wrap; gap: .25rem 1rem; font-size: .8125rem; font-weight: 700; color: var(--tinta-2); }
-.legenda li { display: flex; align-items: center; gap: .375rem; }
-.legenda .cel { display: inline-block; width: 1rem; height: 1rem; }
-
-.decidir { display: flex; flex-direction: column; }
-.decidir-item {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .75rem;
-  min-height: 3.5rem; padding: .5rem 0; border-bottom: 1px solid var(--filete);
-}
-.decidir-texto { display: flex; align-items: baseline; gap: .75rem; min-width: 0; flex: 1 1 12rem; }
-.decidir-nome { min-width: 0; overflow-wrap: anywhere; }
-.decidir-ano { color: var(--azul); font-weight: 700; font-size: 1rem; }
-.gestor-acao { max-width: 24rem; }
+.filtros { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+.tabela-rolagem { overflow-x: auto; max-width: 100%; border: 1.5px solid var(--tinta); background: var(--papel-2); }
+.tabela-registro { width: 100%; border-collapse: collapse; min-width: 34rem; }
+.tabela-registro th, .tabela-registro td { text-align: left; padding: .5rem .75rem; border-bottom: 1px solid var(--filete); vertical-align: middle; }
+.tabela-registro tr { height: 3rem; }
+.tabela-registro th { font-size: .875rem; font-weight: 700; color: var(--tinta-2); border-bottom: 1.5px solid var(--tinta); }
+.gestor-acao { max-width: 24rem; display: flex; flex-direction: column; gap: .75rem; }
 
 /* ---------- duas colunas em telas largas ---------- */
 @media (min-width: 45rem) {
@@ -306,6 +275,5 @@ a.botao { text-decoration: none; }
   .inicio-texto { flex: 1 1 0; }
   .inicio-acoes { flex: 1 1 0; padding-top: .75rem; }
   .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .painel-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-  .painel-largo { grid-column: 1 / -1; }
+  .filtros { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
