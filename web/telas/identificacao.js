@@ -99,14 +99,14 @@ window.TelaIdentificacao = {
 
     function formPessoa(k, o) {
       const p = r[k];
-      const opcoesTurma = [{ valor: '', rotulo: o.exigeTurma ? 'Escolha o ano…' : 'Não sei' }];
+      const opcoesTurma = [{ valor: '', rotulo: o.exigeTurma ? 'Escolha o ano…' : (o.rotuloSemTurma || 'Não sei') }];
       for (let a = d.anoAtual - CONFIG.ANOS_MIN_APOS_TURMA; a >= CONFIG.TURMA_MIN; a--) {
         const t = d.turmas.find((x) => x.ano === a);
         opcoesTurma.push({ valor: a, rotulo: t ? a + ' — Turma ' + t.nome : String(a) });
       }
       const campos = [];
       campos.push(ui.campo({
-        id: k + '-nome', rotulo: 'Nome de guerra', tipo: 'text', maxlength: 200, valor: p.nomeGuerra, erro: erros.nome,
+        id: k + '-nome', rotulo: o.rotuloNome || 'Nome de guerra', tipo: 'text', maxlength: 200, valor: p.nomeGuerra, erro: erros.nome,
         nota: 'Só o nome de guerra, sem posto.',
         onInput: (v) => { p.nomeGuerra = v; p.chave = null; gravar(); },
         onEnter: () => foco(campos, 0)
@@ -118,8 +118,8 @@ window.TelaIdentificacao = {
       }));
       if (o.pedeWhatsApp) {
         campos.push(ui.campo({
-          id: k + '-zap', rotulo: 'WhatsApp', tipo: 'tel', valor: p.whatsapp, erro: erros.zap,
-          nota: 'Não aparece para ninguém. Serve para confirmar que é você.',
+          id: k + '-zap', rotulo: o.rotuloZap || 'WhatsApp', tipo: 'tel', valor: p.whatsapp, erro: erros.zap,
+          nota: o.notaZap || 'Não aparece para ninguém. Serve para confirmar que é você.',
           onInput: (v) => { p.whatsapp = v; gravar(); },
           onEnter: () => foco(campos, 2)
         }));
@@ -154,7 +154,9 @@ window.TelaIdentificacao = {
       }
       if (r.passo === 'voce') {
         formPessoa('eu', {
-          titulo: 'E você, quem é?', exigeTurma: true, pedeWhatsApp: true,
+          titulo: 'Agora os seus dados (de quem está preenchendo)', rotuloNome: 'Seu nome de guerra',
+          exigeTurma: false, rotuloSemTurma: 'Prefiro não informar',
+          pedeWhatsApp: true, rotuloZap: 'Seu WhatsApp', notaZap: 'Não aparece para ninguém. Serve para saber quem informou.',
           voltar: () => { erros = {}; irPara('dados'); }
         });
         return;
@@ -162,6 +164,7 @@ window.TelaIdentificacao = {
       const k = chaveDe();
       formPessoa(k, {
         titulo: k === 'eu' ? 'Quem é você?' : 'Quem é o colega?',
+        rotuloNome: k === 'eu' ? 'Nome de guerra' : 'Nome de guerra do colega',
         exigeTurma: k === 'eu', pedeWhatsApp: k === 'eu',
         voltar: () => { erros = {}; irPara('quem'); }
       });
