@@ -16,13 +16,14 @@ window.IdentidadeRapida = (function () {
   }
 
   // Campo de WhatsApp. valor() devolve o texto; validar() mostra o erro e devolve o número normalizado ou null.
-  function campoWhatsApp(id, inicial) {
+  function campoWhatsApp(id, inicial, opcoes) {
+    const o = opcoes || {};
     let texto = inicial || '';
     const caixa = ui.el('div', null);
     function pintar(erro) {
       ui.montar(caixa, ui.campo({
-        id, rotulo: 'WhatsApp', tipo: 'tel', valor: texto, erro,
-        nota: 'Não aparece para ninguém. Serve para confirmar que é você.',
+        id, rotulo: o.rotulo || 'WhatsApp', tipo: 'tel', valor: texto, erro,
+        nota: o.nota || 'Não aparece para ninguém. Serve para confirmar que é você.',
         onInput: (v) => { texto = v; },
         onEnter: () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
       }));

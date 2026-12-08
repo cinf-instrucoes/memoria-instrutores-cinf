@@ -140,3 +140,17 @@ test('funcoes_do_periodo_aplica_a_todos_os_anos', () => {
   assert.deepEqual(f.funcoesDoPeriodo([2010], { funcao: 'OUTRA', funcaoOutra: ' Instrutor-chefe ' }),
     { 2010: { funcoes: ['OUTRA'], funcaoOutra: 'Instrutor-chefe' } });
 });
+
+test('precisa_identificar_para_lembrar', () => {
+  assert.equal(f.precisaIdentificarParaLembrar(null), true);
+  assert.equal(f.precisaIdentificarParaLembrar({ nomeGuerra: 'EU', whatsapp: '2133334444' }), true);
+  assert.equal(f.precisaIdentificarParaLembrar({ chave: null, whatsapp: '5521998765432' }), false);
+});
+test('identidade_para_lembrar_sem_registro', () => {
+  assert.deepEqual(f.identidadeParaLembrar(null, ' maj silva ', '(21) 99876-5432'),
+    { modo: 'PARA_OUTRO', nomeGuerra: 'SILVA', turma: null, whatsapp: '5521998765432', chave: null });
+});
+test('identidade_para_lembrar_preserva_chave', () => {
+  const ant = { modo: 'PROPRIO', nomeGuerra: 'ROCHA', turma: 1995, whatsapp: '', chave: 'm_rocha' };
+  assert.deepEqual(f.identidadeParaLembrar(ant, 'OUTRO', '21998765432'), { ...ant, whatsapp: '5521998765432' });
+});

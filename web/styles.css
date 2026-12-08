@@ -204,9 +204,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .linha-colega { gap: .5rem; }
 .linha-erro { border: 1.5px solid var(--div); }
 .linha-gravada { border-color: var(--ok); }
-.linha-cabeca, .resumo-linha { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .25rem .75rem; }
-.botao-mini { width: auto; min-height: 3rem; padding: .25rem .75rem; }
+.linha-nome { display: flex; align-items: flex-start; gap: .5rem; }
+.linha-nome .nome-colega { flex: 1; min-width: 0; }
+.nome-colega > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.botao-remover { width: 3rem; min-width: 3rem; height: 3rem; min-height: 3rem; padding: 0; flex: none; }
+.funcao-grade .escolhas { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.funcao-grade .botao-escolha { justify-content: center; text-align: center; padding: .5rem; font-weight: 700; }
+.funcao-grade .escolha-marca { display: none; }
 .rotulo-mini { font-weight: 700; }
+.turma-colega label { font-weight: 400; font-size: .9375rem; }
 .posto-grade .escolhas { flex-direction: row; flex-wrap: wrap; }
 .posto-grade .botao-escolha { flex: 1 1 3.5rem; width: auto; justify-content: center; padding: .5rem; font-weight: 700; }
 .posto-grade .escolha-marca { display: none; }

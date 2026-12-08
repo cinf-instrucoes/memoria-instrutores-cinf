@@ -143,6 +143,19 @@ function informanteDoAparelho(inf, identidades) {
   };
 }
 
+// Lembrar colegas pede identificação só quando o aparelho não tem um WhatsApp de celular válido.
+function precisaIdentificarParaLembrar(inf) {
+  return !(inf && typeof inf === 'object' && celularBR(inf.whatsapp) !== null);
+}
+
+// Regra F4/F5: um registro com chave nunca perde a chave; sem registro, quem lembra é "outra pessoa".
+function identidadeParaLembrar(anterior, nomeGuerra, whatsapp) {
+  if (anterior && typeof anterior === 'object' && anterior.chave) {
+    return Object.assign({}, anterior, { whatsapp: celularBR(whatsapp) });
+  }
+  return { modo: 'PARA_OUTRO', nomeGuerra: normalizarNomeGuerra(nomeGuerra), turma: null, whatsapp: celularBR(whatsapp), chave: null };
+}
+
 function aplicarResultado(linhas, indices, resultado) {
   const novas = linhas.map((l) => Object.assign({}, l));
   (resultado.itens || []).forEach((r, k) => {
@@ -236,6 +249,6 @@ function novoIdEnvio() {
 }
 
 if (typeof module !== 'undefined') module.exports = {
-  funcoesDoPeriodo, validarPeriodos, conferirLista, itensDoAutocadastro, montarSubmissao, itensDasLinhas, dividirEmLotes, informanteDoAparelho, envioJaRecebido, aplicarResultado,
+  funcoesDoPeriodo, validarPeriodos, conferirLista, itensDoAutocadastro, montarSubmissao, itensDasLinhas, dividirEmLotes, informanteDoAparelho, envioJaRecebido, precisaIdentificarParaLembrar, identidadeParaLembrar, aplicarResultado,
   estadoSucesso, marcarAvisado, decisoesConfirmacao, comRetentativa, criarArmazenamento, novoIdEnvio
 };

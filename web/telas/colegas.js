@@ -27,15 +27,31 @@
     [].concat(filhos).forEach((f) => { if (f) c.appendChild(f); });
   }
 
+  // Antes da lista: quem está lembrando (nome de guerra e WhatsApp), na mesma rota.
+  function telaIdentificar(raiz, depois) {
+    const nome = ui.campo({ id: 'lembra-nome', rotulo: 'Seu nome de guerra', tipo: 'text', valor: '', onEnter: () => { const z = raiz.querySelector('#lembra-zap'); if (z) z.focus(); } });
+    nome.entrada.setAttribute('maxlength', '200');
+    const zap = window.IdentidadeRapida.campoWhatsApp('lembra-zap', '', { rotulo: 'Seu WhatsApp', nota: 'Não aparece para ninguém. Serve para saber quem lembrou.' });
+    const msg = ui.el('div', null);
+    function continuar() {
+      const e = validarNomeGuerra(nome.entrada.value);
+      if (e) { pintar(msg, ui.erro(e)); nome.entrada.focus(); return; }
+      const n = zap.validar();
+      if (n === null) { pintar(msg, null); return; }
+      C.salvarInformante(identidadeParaLembrar(C.informante(), nome.entrada.value, n));
+      depois();
+    }
+    ui.montar(raiz, ui.tela({
+      voltar: () => C.ir('#inicio'), titulo: 'Antes, quem está lembrando?',
+      corpo: [ui.ficha(null, [ui.el('div', { class: 'pilha' }, [nome, zap.no])])],
+      acao: [msg, ui.botao('Continuar', continuar)]
+    }));
+    nome.entrada.focus();
+  }
+
   window.TelaColegas = {
     render(raiz, params) {
-      const inf = C.informante();
-      if (!inf || typeof inf !== 'object' || !inf.whatsapp) {
-        // Sem identificação neste aparelho: identifica primeiro e volta (o autocadastro usa cinf.retorno ao concluir).
-        C.local.set('cinf.retorno', { hash: params.ano ? '#colegas/' + params.ano : '#colegas', ate: Date.now() + 3600000 });
-        C.ir('#identificacao');
-        return;
-      }
+      if (precisaIdentificarParaLembrar(C.informante())) { telaIdentificar(raiz, () => this.render(raiz, params)); return; }
       C.local.remover('cinf.retorno');
 
       const R = window.RegistroRascunho;
@@ -46,7 +62,6 @@
       const postoPadrao = 'Cap';
       let enviando = false;
       let falhaRede = false;
-      const abertos = { funcao: new WeakSet(), turma: new WeakSet() };
       let listaEl = null;
       let anoEl = null;
       let colarEl = null;
@@ -105,13 +120,11 @@
 
       // ---------- uma linha ----------
       function linhaEl(l, i) {
-        const numero = ui.el('span', { class: 'mono registro-barra' }, 'Nº ' + String(i + 1).padStart(2, '0'));
         if (l.estado === 'GRAVADA') {
+          const fn = l.funcao === 'OUTRA' ? (String(l.funcaoOutra || '').trim() || FUNCOES.OUTRA) : (FUNCOES[l.funcao] || l.funcao);
           return { no: ui.el('section', { class: 'ficha linha-colega linha-gravada' },
-            ui.el('div', { class: 'linha-cabeca' }, numero, ui.el('span', { class: 'ok-linha' }, '✓ GRAVADO')),
-            ui.el('p', { class: 'mono' }, rotulo([l.posto], normalizarNomeGuerra(l.nomeGuerra), l.turma))) };
+            ui.el('p', { class: 'mono' }, ui.el('span', { class: 'ok-linha' }, '✓ '), rotulo([l.posto], normalizarNomeGuerra(l.nomeGuerra), l.turma) + ' · ' + fn)) };
         }
-        const extras = ui.el('div', { class: 'pilha' });
         const nome = ui.campo({
           id: 'colega-nome-' + i, rotulo: 'Nome de guerra', tipo: 'text', valor: l.nomeGuerra, erro: l.estado === 'ERRO' ? (l.erro || 'Não foi possível gravar') : null,
           onInput: (v) => {
@@ -124,49 +137,38 @@
             if (!vazia(l)) { garantirLinhaVazia(); salvar(); desenharLinhas(linhas.length - 1); atualizarBotao(); }
           }
         });
+        nome.classList.add('nome-colega');
         nome.entrada.setAttribute('maxlength', '200');
+        nome.entrada.setAttribute('placeholder', 'Nome de guerra');
         nome.entrada.setAttribute('aria-label', 'Nome de guerra, linha ' + (i + 1));
+        const remover = ui.botao('✕', () => {
+          linhas.splice(i, 1); garantirLinhaVazia(); salvar();
+          // Se só sobraram linhas já gravadas (ex.: removeu a única com erro), conclui em vez de travar.
+          if (itensDasLinhas(linhas, ano).itens.length === 0 && linhas.some((x) => x.estado === 'GRAVADA')) { finalizar(); return; }
+          desenharLinhas(); atualizarBotao();
+        }, { tipo: 'secundario' });
+        remover.classList.add('botao-remover');
+        remover.setAttribute('aria-label', 'Remover linha ' + (i + 1));
 
-        function pintarExtras() {
-          const f = [];
-          const funcaoAberta = abertos.funcao.has(l) || l.funcao !== 'INSTRUTOR';
-          f.push(ui.el('div', { class: 'resumo-linha' }, ui.el('span', null, 'Função: ', ui.el('strong', null, FUNCOES[l.funcao] || l.funcao)),
-            funcaoAberta ? null : miniBotao('mudar ›', () => { abertos.funcao.add(l); pintarExtras(); })));
-          if (funcaoAberta) {
-            f.push(ui.escolhas(Object.keys(FUNCOES).map((k) => ({ valor: k, rotulo: FUNCOES[k] })), [l.funcao], (v) => { l.funcao = v[0]; mudou(); pintarExtras(); }));
-            if (l.funcao === 'OUTRA') {
-              f.push(ui.campo({ id: 'colega-outra-' + i, rotulo: 'Qual função?', tipo: 'text', valor: l.funcaoOutra || '', onInput: (v) => { l.funcaoOutra = v.slice(0, 200); mudou(); } }));
-            }
-          }
-          const turmaAberta = abertos.turma.has(l);
-          f.push(ui.el('div', { class: 'resumo-linha' }, ui.el('span', null, 'Turma: ', ui.el('strong', null, l.turma === null ? 'Não sei' : String(l.turma))),
-            turmaAberta ? null : miniBotao(l.turma === null ? 'informar ›' : 'mudar ›', () => { abertos.turma.add(l); pintarExtras(); })));
-          if (turmaAberta) {
-            f.push(ui.campo({
-              id: 'colega-turma-' + i, rotulo: 'Ano em que foi declarado Aspirante', tipo: 'select', opcoes: opcoesTurma(), valor: l.turma === null ? '' : l.turma,
-              onInput: (v) => { l.turma = v === '' ? null : Number(v); mudou(); pintarExtras(); }
-            }));
-          }
-          ui.montar(extras, ui.el('div', { class: 'pilha' }, f));
-        }
-
-        const posto = ui.el('div', { class: 'campo posto-grade' }, ui.el('span', { class: 'rotulo-mini' }, 'Posto'),
+        const posto = ui.el('div', { class: 'campo posto-grade' },
           ui.escolhas(POSTOS.map((p) => ({ valor: p, rotulo: p })), [l.posto], (v) => { l.posto = v[0]; mudou(); }));
-        pintarExtras();
+        const outra = ui.el('div', null);
+        function pintarOutra() {
+          pintar(outra, l.funcao === 'OUTRA'
+            ? ui.campo({ id: 'colega-outra-' + i, rotulo: 'Qual função?', tipo: 'text', valor: l.funcaoOutra || '', onInput: (v) => { l.funcaoOutra = v.slice(0, 200); mudou(); } })
+            : null);
+        }
+        const funcao = ui.el('div', { class: 'campo funcao-grade' },
+          ui.escolhas(Object.keys(FUNCOES).map((k) => ({ valor: k, rotulo: FUNCOES[k] })), [l.funcao], (v) => { l.funcao = v[0]; mudou(); pintarOutra(); }));
+        pintarOutra();
+        const turma = ui.campo({
+          id: 'colega-turma-' + i, rotulo: 'Turma (opcional)', tipo: 'select', opcoes: opcoesTurma(), valor: l.turma === null ? '' : l.turma,
+          onInput: (v) => { l.turma = v === '' ? null : Number(v); mudou(); }
+        });
+        turma.classList.add('turma-colega');
         const no = ui.el('section', { class: 'ficha linha-colega' + (l.estado === 'ERRO' ? ' linha-erro' : '') },
-          ui.el('div', { class: 'linha-cabeca' }, numero, miniBotao('Remover', () => {
-            linhas.splice(i, 1); garantirLinhaVazia(); salvar();
-            // Se só sobraram linhas já gravadas (ex.: removeu a única com erro), conclui em vez de travar.
-            if (itensDasLinhas(linhas, ano).itens.length === 0 && linhas.some((x) => x.estado === 'GRAVADA')) { finalizar(); return; }
-            desenharLinhas(); atualizarBotao();
-          })),
-          nome, posto, extras);
+          ui.el('div', { class: 'linha-nome' }, nome, remover), posto, funcao, outra, turma);
         return { no, entrada: nome.entrada };
-      }
-      function miniBotao(texto, fn) {
-        const b = ui.botao(texto, fn, { tipo: 'secundario' });
-        b.classList.add('botao-mini');
-        return b;
       }
 
       function desenharLinhas(foco) {
@@ -321,7 +323,7 @@
         btn = ui.botao('Enviar nomes', enviar, { desabilitado: true });
         const corpo = [
           anoEl, listaEl,
-          ui.botao('+ Mais uma linha', () => { tirarVazias(); linhas.push(novaLinha()); salvar(); desenharLinhas(linhas.length - 1); atualizarBotao(); }, { tipo: 'secundario' }),
+          ui.botao('+ Mais um colega', () => { tirarVazias(); linhas.push(novaLinha()); salvar(); desenharLinhas(linhas.length - 1); atualizarBotao(); }, { tipo: 'secundario' }),
           ui.botao('Colar lista', abrirColar, { tipo: 'secundario' }),
           colarEl
         ];
