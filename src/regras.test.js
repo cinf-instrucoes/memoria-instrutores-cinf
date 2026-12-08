@@ -74,6 +74,12 @@ test('whatsapp_invalido', () => {
   assert.deepEqual(res.erros, ['Informe um WhatsApp válido']);
 });
 
+test('whatsapp_fixo_e_recusado_na_entrada', () => {
+  const res = r.aplicarSubmissao(est(), reg(inf('m2', { whatsapp: '2133334444' }), [item({ chave: 'm2' })]), mkCtx());
+  assert.equal(res.ok, false);
+  assert.deepEqual(res.erros, ['Informe um WhatsApp válido']);
+});
+
 test('autocadastro_primeira_vez', () => {
   const e = est();
   const i = inf(null, { nomeGuerra: 'SILVA', turma: 1998 });

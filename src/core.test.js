@@ -64,3 +64,12 @@ test('validarNomeGuerra', () => {
   const ok = { nomeGuerra:'SILVA', turma:1998, ano:2009, postos:['Cap'], funcoes:['INSTRUTOR'] };
   assert.match(c.validarItem({ ...ok, nomeGuerra:'A' }, { exigeTurma:true }, 2026).erros[0], /2 letras/);
 });
+
+test('celular_formatos_aceitos_e_recusados', () => {
+  const ok = '5521998765432';
+  ['(21) 99876-5432', '+55 21 99876-5432', '021 99876-5432', '5521998765432', ' 21 9 9876 5432 '].forEach((s) => assert.equal(c.celularBR(s), ok, s));
+  assert.equal(c.celularBR('11987654321'), '5511987654321');
+  assert.equal(c.celularBR('55998765432'), '5555998765432');   // DDD 55 (RS), sem +55
+  [null, undefined, '', '123', '(21) 3876-5432', '21 88765-4321', '(20) 99876-5432', '(23) 99876-5432',
+   '99999999999', '(21) 99999-9999', '+1 415 555 0100', '552199876543210'].forEach((s) => assert.equal(c.celularBR(s), null, String(s)));
+});

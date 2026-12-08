@@ -172,7 +172,7 @@ window.TelaAutocadastro = {
     function montarInformante() {
       const ids = C.local.get('cinf.identidades');
       return {
-        modo: r.modo, nomeGuerra: String(r.eu.nomeGuerra).trim(), turma: r.eu.turma, whatsapp: normalizarWhatsApp(r.eu.whatsapp),
+        modo: r.modo, nomeGuerra: String(r.eu.nomeGuerra).trim(), turma: r.eu.turma, whatsapp: celularBR(r.eu.whatsapp),
         chave: r.eu.chave || null, identidadesNoAparelho: Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : []
       };
     }

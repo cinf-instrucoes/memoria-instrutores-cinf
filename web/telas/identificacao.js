@@ -130,7 +130,7 @@ window.TelaIdentificacao = {
         if (!String(p.nomeGuerra).trim()) e.nome = 'Informe o nome de guerra';
         else if (erroNome) e.nome = erroNome;
         if (o.exigeTurma && p.turma === null) e.turma = 'Escolha o ano';
-        if (o.pedeWhatsApp && normalizarWhatsApp(p.whatsapp) === null) e.zap = 'Informe um WhatsApp válido';
+        if (o.pedeWhatsApp && celularBR(p.whatsapp) === null) e.zap = 'Informe um celular com DDD, ex.: (21) 99876-5432';
         erros = e;
         if (Object.keys(e).length) { desenhar(); return; }
         p.nomeGuerra = String(p.nomeGuerra).trim();

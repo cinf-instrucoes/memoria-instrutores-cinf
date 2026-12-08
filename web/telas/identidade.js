@@ -10,9 +10,9 @@ window.IdentidadeRapida = (function () {
 
   function whatsappSalvo() {
     const inf = C.informante();
-    if (inf && typeof inf === 'object' && typeof inf.whatsapp === 'string' && normalizarWhatsApp(inf.whatsapp) !== null) return inf.whatsapp;
+    if (inf && typeof inf === 'object' && typeof inf.whatsapp === 'string' && celularBR(inf.whatsapp) !== null) return inf.whatsapp;
     const z = C.local.get(CHAVE_ZAP);
-    return typeof z === 'string' && normalizarWhatsApp(z) !== null ? z : '';
+    return typeof z === 'string' && celularBR(z) !== null ? z : '';
   }
 
   // Campo de WhatsApp. valor() devolve o texto; validar() mostra o erro e devolve o número normalizado ou null.
@@ -32,9 +32,9 @@ window.IdentidadeRapida = (function () {
       no: caixa,
       valor: () => texto,
       validar() {
-        const n = normalizarWhatsApp(texto);
+        const n = celularBR(texto);
         if (n === null) {
-          pintar('Informe um WhatsApp válido');
+          pintar('Informe um celular com DDD, ex.: (21) 99876-5432');
           const e = caixa.querySelector('input');
           if (e) e.focus();
           return null;
