@@ -37,7 +37,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* Rótulos, contadores e botões: condensada, maiúsculas, espaçada. */
 .marca, .etapa, .rotulo-secao, .botao, .linha-rotulo, .divisor, .lacuna-texto, .selo, .registro-barra,
-.acao-num, .kpi-rotulo, .painel-titulo {
+.acao-num, .kpi-rotulo {
   font-family: var(--cond); font-stretch: condensed; text-transform: uppercase; letter-spacing: .08em;
 }
 
