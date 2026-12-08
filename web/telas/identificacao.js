@@ -17,7 +17,7 @@ window.RegistroRascunho = (function () {
     const r = {
       v: 1, passo: 'quem', modo: null, eu: pessoaVazia(), colega: pessoaVazia(), existeDe: null,
       periodos: [{ chegada: null, saida: null, postoInicial: null, anoPromocao: null }],
-      mudarFuncao: false, funcoesPorAno: {}, envio: null
+      mudarFuncao: false, funcoesPorAno: {}, funcaoGeral: { funcao: 'INSTRUTOR', funcaoOutra: '' }, envio: null
     };
     // Começa sempre em branco: o aparelho pode ser de outra pessoa. A identidade guardada (CINF.informante) só é
     // consultada por baixo (chaveDoAparelho) e nunca aparece na tela.

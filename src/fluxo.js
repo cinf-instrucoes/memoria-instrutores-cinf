@@ -33,6 +33,17 @@ function validarPeriodos(periodos, anoAtual, turma) {
   return { erros, avisos };
 }
 
+function funcoesDoPeriodo(anos, geral) {
+  const out = {};
+  if (!geral || !geral.funcao || geral.funcao === 'INSTRUTOR') return out;
+  anos.forEach((a) => {
+    const o = { funcoes: [geral.funcao] };
+    if (geral.funcao === 'OUTRA') o.funcaoOutra = String(geral.funcaoOutra || '').trim();
+    out[a] = o;
+  });
+  return out;
+}
+
 function itensDoAutocadastro(periodos, funcoesPorAno, eu, anoAtual) {
   const limite = anoAtual === undefined ? new Date().getFullYear() : anoAtual;
   const porAno = new Map();
@@ -225,6 +236,6 @@ function novoIdEnvio() {
 }
 
 if (typeof module !== 'undefined') module.exports = {
-  validarPeriodos, conferirLista, itensDoAutocadastro, montarSubmissao, itensDasLinhas, dividirEmLotes, informanteDoAparelho, envioJaRecebido, aplicarResultado,
+  funcoesDoPeriodo, validarPeriodos, conferirLista, itensDoAutocadastro, montarSubmissao, itensDasLinhas, dividirEmLotes, informanteDoAparelho, envioJaRecebido, aplicarResultado,
   estadoSucesso, marcarAvisado, decisoesConfirmacao, comRetentativa, criarArmazenamento, novoIdEnvio
 };

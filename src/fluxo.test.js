@@ -130,3 +130,13 @@ test('lista_barra_nome_curto_e_longo_e_ignora_gravadas_e_vazias', () => {
   assert.match(r.erros[0], /2 letras/); assert.match(r.erros[1], /200/);
   assert.equal(r.erros[2], undefined); assert.equal(r.erros[4], undefined); assert.deepEqual(r.descartar, []);
 });
+test('funcoes_do_periodo_sem_geral_e_instrutor', () => {
+  assert.deepEqual(f.funcoesDoPeriodo([2008, 2009], undefined), {});
+  assert.deepEqual(f.funcoesDoPeriodo([2008, 2009], { funcao: 'INSTRUTOR', funcaoOutra: '' }), {});
+});
+test('funcoes_do_periodo_aplica_a_todos_os_anos', () => {
+  assert.deepEqual(f.funcoesDoPeriodo([2008, 2009], { funcao: 'QEMA2', funcaoOutra: '' }),
+    { 2008: { funcoes: ['QEMA2'] }, 2009: { funcoes: ['QEMA2'] } });
+  assert.deepEqual(f.funcoesDoPeriodo([2010], { funcao: 'OUTRA', funcaoOutra: ' Instrutor-chefe ' }),
+    { 2010: { funcoes: ['OUTRA'], funcaoOutra: 'Instrutor-chefe' } });
+});

@@ -112,14 +112,39 @@ window.TelaAutocadastro = {
       });
     }
     function passoFuncao() {
+      if (!r.funcaoGeral) r.funcaoGeral = { funcao: 'INSTRUTOR', funcaoOutra: '' };
+      const g = r.funcaoGeral;
       const btn = ui.botao('Continuar', () => irPara('confira'));
-      const checar = () => { btn.disabled = r.mudarFuncao && !funcoesValidas(); };
+      const checar = () => {
+        btn.disabled = r.mudarFuncao ? !funcoesValidas()
+          : (g.funcao === 'OUTRA' && (String(g.funcaoOutra || '').trim() === '' || String(g.funcaoOutra).length > 200));
+      };
+      const opcoesFuncao = ['INSTRUTOR', 'QEMA2', 'CMT', 'OUTRA'].map((k) => ({
+        valor: k, rotulo: FUNCOES[k], desc: FUNCOES_DESC[k] && FUNCOES_DESC[k].charAt(0) !== '[' ? FUNCOES_DESC[k] : null
+      }));
       let corpo;
       if (!r.mudarFuncao) {
-        corpo = [ui.ficha(null, [ui.el('p', { class: 'ok-linha' }, 'Instrutor em todos os anos ✓')]),
-          ui.botao('mudar em algum ano ›', () => {
+        const outra = ui.el('div', null);
+        const pintarOutra = () => {
+          if (g.funcao !== 'OUTRA') { ui.montar(outra, ui.el('span', null)); return; }
+          ui.montar(outra, ui.campo({
+            id: 'fo-geral', rotulo: 'Descreva a função', tipo: 'text', maxlength: 200, valor: g.funcaoOutra || '',
+            erro: String(g.funcaoOutra || '').length > 200 ? 'Máximo de 200 caracteres.' : null,
+            onInput: (v) => { g.funcaoOutra = v; gravar(); checar(); }, onEnter: () => document.activeElement.blur()
+          }));
+        };
+        pintarOutra();
+        corpo = [
+          ui.ficha(null, [
+            ui.escolhas(opcoesFuncao, [g.funcao], (v) => { g.funcao = v[v.length - 1] || g.funcao; gravar(); pintarOutra(); checar(); }, { multi: false }),
+            outra,
+            ui.el('p', { class: 'campo-nota' }, 'Vale para todos os anos informados.')
+          ]),
+          ui.botao('Foi diferente em algum ano?', () => {
             r.mudarFuncao = true;
-            anosDoRegistro().forEach((a) => { if (!r.funcoesPorAno[a]) r.funcoesPorAno[a] = { funcoes: ['INSTRUTOR'], funcaoOutra: '' }; });
+            anosDoRegistro().forEach((a) => {
+              if (!r.funcoesPorAno[a]) r.funcoesPorAno[a] = { funcoes: [g.funcao], funcaoOutra: g.funcao === 'OUTRA' ? String(g.funcaoOutra || '') : '' };
+            });
             gravar(); desenhar();
           }, { tipo: 'secundario' })];
       } else {
@@ -144,10 +169,10 @@ window.TelaAutocadastro = {
             outra
           ]);
         });
-        corpo.push(ui.botao('Voltar a Instrutor em todos os anos', () => { r.mudarFuncao = false; r.funcoesPorAno = {}; gravar(); desenhar(); }, { tipo: 'secundario' }));
+        corpo.push(ui.botao('Voltar: a mesma função em todos os anos', () => { r.mudarFuncao = false; r.funcoesPorAno = {}; gravar(); desenhar(); }, { tipo: 'secundario' }));
       }
       checar();
-      ui.montar(raiz, ui.tela({ etapa: [5, 6], voltar: () => irPara('posto'), titulo: 'Função', corpo, acao: btn }));
+      ui.montar(raiz, ui.tela({ etapa: [5, 6], voltar: () => irPara('posto'), titulo: r.mudarFuncao ? 'Função' : 'Qual foi sua função?', corpo, acao: btn }));
     }
 
     // ---------- passo 6: revisão e envio ----------
@@ -155,8 +180,10 @@ window.TelaAutocadastro = {
       const eu = { nomeGuerra: String(sj.nomeGuerra).trim(), turma: sj.turma };
       if (sj.chave) eu.chave = sj.chave;
       const periodos = r.periodos.map((p) => ({ chegada: p.chegada, saida: p.saida, postoInicial: p.postoInicial, anoPromocao: p.anoPromocao }));
-      const porAno = {};
-      if (r.mudarFuncao) {
+      let porAno = {};
+      if (!r.mudarFuncao) {
+        porAno = funcoesDoPeriodo(anosDoRegistro(), r.funcaoGeral);
+      } else {
         Object.keys(r.funcoesPorAno).forEach((a) => {
           const s = r.funcoesPorAno[a];
           const o = { funcoes: s.funcoes.slice() };
