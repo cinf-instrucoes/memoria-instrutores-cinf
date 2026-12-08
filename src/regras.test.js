@@ -80,6 +80,12 @@ test('whatsapp_fixo_e_recusado_na_entrada', () => {
   assert.deepEqual(res.erros, ['Informe um WhatsApp válido']);
 });
 
+test('whatsapp_com_zero_na_frente_vale_no_servidor', () => {
+  const res = r.aplicarSubmissao(est(), reg(inf(null, { nomeGuerra: 'SILVA', turma: 1998, whatsapp: '021 99876-5432' }), [item({ nomeGuerra: 'Silva', turma: 1998, ano: 2008 })]), mkCtx());
+  assert.equal(res.ok, true);
+  assert.equal(res.informantesAtualizados[0].whatsapp, '5521998765432');
+});
+
 test('autocadastro_primeira_vez', () => {
   const e = est();
   const i = inf(null, { nomeGuerra: 'SILVA', turma: 1998 });

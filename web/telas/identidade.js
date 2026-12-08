@@ -39,7 +39,7 @@ window.IdentidadeRapida = (function () {
           if (e) e.focus();
           return null;
         }
-        return texto;
+        return n;
       }
     };
   }

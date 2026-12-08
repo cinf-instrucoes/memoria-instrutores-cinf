@@ -8,6 +8,7 @@ test('normalizarWhatsApp', () => {
   assert.equal(c.normalizarWhatsApp('(21) 99876-5432'), '5521998765432');
   assert.equal(c.normalizarWhatsApp('+55 21 99876-5432'), '5521998765432');
   assert.equal(c.normalizarWhatsApp('123'), null);
+  assert.equal(c.normalizarWhatsApp('021 99876-5432'), '5521998765432');
 });
 test('validarItem', () => {
   const ok = { nomeGuerra:'SILVA', turma:1998, ano:2009, postos:['Cap'], funcoes:['INSTRUTOR'] };

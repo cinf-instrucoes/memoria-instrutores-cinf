@@ -333,7 +333,7 @@ function aplicarSubmissao(estado, sub, ctx) {
   // Regra 2: WhatsApp.
   const inf = sub.informante || {};
   const wa = normalizarWhatsApp(inf.whatsapp);
-  if (!celularBR(inf.whatsapp) || !wa) { res.ok = false; res.erros.push('Informe um WhatsApp válido'); return res; }
+  if (!celularBR(inf.whatsapp)) { res.ok = false; res.erros.push('Informe um WhatsApp válido'); return res; }
 
   const trab = criarTrabalho(estado, ctx);
   const quem = idInformante(inf);

@@ -35,7 +35,8 @@ function chaveNome(s) {
 }
 
 function normalizarWhatsApp(s) {
-  const d = String(s == null ? '' : s).replace(/\D/g, '');
+  let d = String(s == null ? '' : s).replace(/\D/g, '');
+  if (d.length === 12 && d[0] === '0') d = d.slice(1);
   if (d.length === 10 || d.length === 11) return '55' + d;
   if ((d.length === 12 || d.length === 13) && d.startsWith('55')) return d;
   return null;
