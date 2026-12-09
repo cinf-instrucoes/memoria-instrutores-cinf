@@ -111,6 +111,11 @@ window.TelaAutocadastro = {
         return s.funcoes.length > 0 && (!s.funcoes.includes('OUTRA') || (String(s.funcaoOutra || '').trim() !== '' && String(s.funcaoOutra).length <= 200));
       });
     }
+    function opcoesDeFuncao() {
+      return ORDEM_FUNCOES.map((k) => ({
+        valor: k, rotulo: FUNCOES[k], desc: FUNCOES_DESC[k] && FUNCOES_DESC[k].charAt(0) !== '[' ? FUNCOES_DESC[k] : null
+      }));
+    }
     function passoFuncao() {
       if (!r.funcaoGeral) r.funcaoGeral = { funcao: 'INSTRUTOR', funcaoOutra: '' };
       const g = r.funcaoGeral;
@@ -119,9 +124,7 @@ window.TelaAutocadastro = {
         btn.disabled = r.mudarFuncao ? !funcoesValidas()
           : (g.funcao === 'OUTRA' && (String(g.funcaoOutra || '').trim() === '' || String(g.funcaoOutra).length > 200));
       };
-      const opcoesFuncao = ['INSTRUTOR', 'QEMA2', 'CMT', 'OUTRA'].map((k) => ({
-        valor: k, rotulo: FUNCOES[k], desc: FUNCOES_DESC[k] && FUNCOES_DESC[k].charAt(0) !== '[' ? FUNCOES_DESC[k] : null
-      }));
+      const opcoesFuncao = opcoesDeFuncao();
       let corpo;
       if (!r.mudarFuncao) {
         const outra = ui.el('div', null);
@@ -148,11 +151,9 @@ window.TelaAutocadastro = {
             gravar(); desenhar();
           }, { tipo: 'secundario' })];
       } else {
-        const opcoes = Object.keys(FUNCOES).map((k) => ({
-          valor: k, rotulo: FUNCOES[k], desc: FUNCOES_DESC[k] && FUNCOES_DESC[k].charAt(0) !== '[' ? FUNCOES_DESC[k] : null
-        }));
+        const opcoes = opcoesFuncao;
         corpo = anosDoRegistro().map((a) => {
-          if (!r.funcoesPorAno[a]) r.funcoesPorAno[a] = { funcoes: ['INSTRUTOR'], funcaoOutra: '' };
+          if (!r.funcoesPorAno[a]) r.funcoesPorAno[a] = { funcoes: [g.funcao], funcaoOutra: g.funcao === 'OUTRA' ? String(g.funcaoOutra || '') : '' };
           const s = r.funcoesPorAno[a];
           const outra = ui.el('div', null);
           function pintarOutra() {

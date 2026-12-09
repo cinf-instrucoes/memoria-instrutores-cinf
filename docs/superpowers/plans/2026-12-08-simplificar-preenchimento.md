@@ -324,8 +324,9 @@ test('csv_neutraliza_formula', () => {
   - no `Código.gs`, via `window.monaco.editor.getModels()[0]`, aplicar substituições exatas;
   - antes de cada uma, conferir que o trecho antigo aparece **uma vez só**:
     - inserir a função `celularBR` (com a lista de DDDs) logo depois de `function normalizarWhatsApp…}`;
+    - em `normalizarWhatsApp`, logo depois da linha `let d = String(s == null ? '' : s).replace(/\D/g, '');`, inserir `  if (d.length === 12 && d[0] === '0') d = d.slice(1);` (linha exata de `src/core.js`; sem ela o portão aceita `0XX 9…` mas a normalização devolve null);
     - trocar `const wa = normalizarWhatsApp(inf.whatsapp);\n  if (!wa) { res.ok = false; res.erros.push('Informe um WhatsApp válido'); return res; }` pela versão da Task 1;
-  - conferir que o texto final do editor contém os dois trechos exatamente como em `src/core.js` e `src/regras.js`;
+  - conferir que o texto final do editor contém os três trechos exatamente como em `src/core.js` e `src/regras.js`;
   - salvar (cmd+s) → Implantar → Gerenciar implantações → lápis → **Nova versão** → Implantar. Esperado: `v1 backend` passa a Versão 4, com a mesma URL.
 - [ ] **Step 3:** `curl -sL "<WEBAPP_URL>?acao=basico"` → `"ok":true`. Nenhum POST de teste no backend real.
 - [ ] **Step 4:** `git push origin impl/tasks-1-5:main` → o GitHub Actions publica. Abrir https://cinf-instrucoes.github.io/memoria-instrutores-cinf/ e conferir, no código servido, que existe `celularBR`.

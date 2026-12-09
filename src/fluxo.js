@@ -148,6 +148,9 @@ function precisaIdentificarParaLembrar(inf) {
   return !(inf && typeof inf === 'object' && celularBR(inf.whatsapp) !== null);
 }
 
+// Ordem de exibição das funções (spec): Instrutor, QEMA 2, Cmt do Curso, Outra.
+const ORDEM_FUNCOES = ['INSTRUTOR', 'QEMA2', 'CMT', 'OUTRA'];
+
 // Regra F4/F5: um registro com chave nunca perde a chave; sem registro, quem lembra é "outra pessoa".
 function identidadeParaLembrar(anterior, nomeGuerra, whatsapp) {
   if (anterior && typeof anterior === 'object' && anterior.chave) {
@@ -249,6 +252,6 @@ function novoIdEnvio() {
 }
 
 if (typeof module !== 'undefined') module.exports = {
-  funcoesDoPeriodo, validarPeriodos, conferirLista, itensDoAutocadastro, montarSubmissao, itensDasLinhas, dividirEmLotes, informanteDoAparelho, envioJaRecebido, precisaIdentificarParaLembrar, identidadeParaLembrar, aplicarResultado,
+  funcoesDoPeriodo, validarPeriodos, conferirLista, itensDoAutocadastro, montarSubmissao, itensDasLinhas, dividirEmLotes, informanteDoAparelho, envioJaRecebido, precisaIdentificarParaLembrar, identidadeParaLembrar, aplicarResultado, ORDEM_FUNCOES,
   estadoSucesso, marcarAvisado, decisoesConfirmacao, comRetentativa, criarArmazenamento, novoIdEnvio
 };

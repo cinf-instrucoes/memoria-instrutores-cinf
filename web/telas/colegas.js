@@ -29,24 +29,30 @@
 
   // Antes da lista: quem está lembrando (nome de guerra e WhatsApp), na mesma rota.
   function telaIdentificar(raiz, depois) {
-    const nome = ui.campo({ id: 'lembra-nome', rotulo: 'Seu nome de guerra', tipo: 'text', valor: '', onEnter: () => { const z = raiz.querySelector('#lembra-zap'); if (z) z.focus(); } });
-    nome.entrada.setAttribute('maxlength', '200');
+    const anterior = C.informante();
+    // Já cadastrado (tem chave) mas sem celular válido: o nome é conhecido, pede-se só o WhatsApp.
+    const conhecido = !!(anterior && typeof anterior === 'object' && anterior.chave);
+    const nome = conhecido ? null : ui.campo({ id: 'lembra-nome', rotulo: 'Seu nome de guerra', tipo: 'text', valor: '', onEnter: () => { const z = raiz.querySelector('#lembra-zap'); if (z) z.focus(); } });
+    if (nome) nome.entrada.setAttribute('maxlength', '200');
     const zap = window.IdentidadeRapida.campoWhatsApp('lembra-zap', '', { rotulo: 'Seu WhatsApp', nota: 'Não aparece para ninguém. Serve para saber quem lembrou.' });
     const msg = ui.el('div', null);
     function continuar() {
-      const e = validarNomeGuerra(nome.entrada.value);
-      if (e) { pintar(msg, ui.erro(e)); nome.entrada.focus(); return; }
+      if (nome) {
+        const e = validarNomeGuerra(nome.entrada.value);
+        if (e) { pintar(msg, ui.erro(e)); nome.entrada.focus(); return; }
+      }
       const n = zap.validar();
       if (n === null) { pintar(msg, null); return; }
-      C.salvarInformante(identidadeParaLembrar(C.informante(), nome.entrada.value, n));
+      C.salvarInformante(identidadeParaLembrar(anterior, nome ? nome.entrada.value : '', n));
       depois();
     }
+    const quem = conhecido ? ui.el('p', null, 'Lembrando como ' + (anterior.nomeGuerra || '')) : nome;
     ui.montar(raiz, ui.tela({
       voltar: () => C.ir('#inicio'), titulo: 'Antes, quem está lembrando?',
-      corpo: [ui.ficha(null, [ui.el('div', { class: 'pilha' }, [nome, zap.no])])],
+      corpo: [ui.ficha(null, [ui.el('div', { class: 'pilha' }, [quem, zap.no])])],
       acao: [msg, ui.botao('Continuar', continuar)]
     }));
-    nome.entrada.focus();
+    (nome ? nome.entrada : raiz.querySelector('#lembra-zap')).focus();
   }
 
   window.TelaColegas = {
@@ -159,7 +165,7 @@
             : null);
         }
         const funcao = ui.el('div', { class: 'campo funcao-grade' },
-          ui.escolhas(Object.keys(FUNCOES).map((k) => ({ valor: k, rotulo: FUNCOES[k] })), [l.funcao], (v) => { l.funcao = v[0]; mudou(); pintarOutra(); }));
+          ui.escolhas(ORDEM_FUNCOES.map((k) => ({ valor: k, rotulo: FUNCOES[k] })), [l.funcao], (v) => { l.funcao = v[0]; mudou(); pintarOutra(); }));
         pintarOutra();
         const turma = ui.campo({
           id: 'colega-turma-' + i, rotulo: 'Turma (opcional)', tipo: 'select', opcoes: opcoesTurma(), valor: l.turma === null ? '' : l.turma,

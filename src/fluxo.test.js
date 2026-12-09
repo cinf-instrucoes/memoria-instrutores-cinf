@@ -154,3 +154,8 @@ test('identidade_para_lembrar_preserva_chave', () => {
   const ant = { modo: 'PROPRIO', nomeGuerra: 'ROCHA', turma: 1995, whatsapp: '', chave: 'm_rocha' };
   assert.deepEqual(f.identidadeParaLembrar(ant, 'OUTRO', '21998765432'), { ...ant, whatsapp: '5521998765432' });
 });
+
+test('ordem_das_funcoes_segue_a_spec', () => {
+  assert.deepEqual(f.ORDEM_FUNCOES, ['INSTRUTOR', 'QEMA2', 'CMT', 'OUTRA']);
+  assert.deepEqual([...f.ORDEM_FUNCOES].sort(), Object.keys(FUNCOES).sort());
+});
