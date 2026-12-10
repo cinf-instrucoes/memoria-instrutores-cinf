@@ -1,11 +1,13 @@
-// Passos 1-2 do autocadastro: para quem é o registro e quem é a pessoa. Não consulta quem já está no registro:
-// o servidor decide (mesmo nome e turma = mesmo militar). Também guarda o rascunho compartilhado com a tela de autocadastro (passos 3-6).
+// Passo 1 do autocadastro: quem é a pessoa. "Registrar meus anos" é sempre para si; colegas vão por "Lembrar de colegas".
+// Não consulta quem já está no registro: o servidor decide (mesmo nome e turma = mesmo militar).
+// Também guarda o rascunho compartilhado com a tela de autocadastro (passos 2-5).
 window.RegistroRascunho = (function () {
   const C = window.CINF;
   const CHAVE = 'cinf.rascunho.autocadastro';
   const VALIDADE_MS = 6 * 3600 * 1000; // rascunho esquecido num aparelho compartilhado some em 6 h
-  // 'existe' só aparece em rascunhos antigos (o passo "É você?" saiu); é tratado como 'dados'.
-  const ETAPAS = { quem: 1, dados: 2, voce: 2, existe: 2, periodo: 3, posto: 4, funcao: 5, confira: 6 };
+  // 'quem', 'voce' e 'existe' só aparecem em rascunhos antigos; são tratados como 'dados'.
+  const ETAPAS = { quem: 1, dados: 1, voce: 1, existe: 1, periodo: 2, posto: 3, funcao: 4, confira: 5 };
+  const TOTAL_ETAPAS = 5;
   const PASSOS_IDENTIFICACAO = ['quem', 'dados', 'voce', 'existe'];
   let pularAviso = false;
 
@@ -15,7 +17,7 @@ window.RegistroRascunho = (function () {
 
   function novo() {
     const r = {
-      v: 1, passo: 'quem', modo: null, eu: pessoaVazia(), colega: pessoaVazia(), existeDe: null,
+      v: 1, passo: 'dados', modo: 'PROPRIO', eu: pessoaVazia(), colega: pessoaVazia(), existeDe: null,
       periodos: [{ chegada: null, saida: null, postoInicial: null, anoPromocao: null }],
       mudarFuncao: false, funcoesPorAno: {}, funcaoGeral: { funcao: 'INSTRUTOR', funcaoOutra: '' }, envio: null
     };
@@ -26,6 +28,8 @@ window.RegistroRascunho = (function () {
 
   function carregar() {
     const r = C.local.get(CHAVE);
+    // Rascunho antigo "Para outra pessoa": essa opção saiu deste fluxo, então é descartado.
+    if (r && r.modo === 'PARA_OUTRO') { C.local.remover(CHAVE); return null; }
     const ok = r && r.v === 1 && r.eu && r.colega && Array.isArray(r.periodos) && r.passo;
     if (ok && typeof r.salvoEm === 'number' && Date.now() - r.salvoEm > VALIDADE_MS) { C.local.remover(CHAVE); return null; }
     return ok ? r : null;
@@ -46,7 +50,7 @@ window.RegistroRascunho = (function () {
   function juntar(lista) { return lista.length <= 1 ? lista.join('') : lista.slice(0, -1).join(', ') + ' e ' + lista[lista.length - 1]; }
 
   return {
-    ETAPAS, PASSOS_IDENTIFICACAO, pessoaVazia, novo, carregar, salvar, limpar, sujeito, dados, anosEntre, juntar,
+    ETAPAS, TOTAL_ETAPAS, PASSOS_IDENTIFICACAO, pessoaVazia, novo, carregar, salvar, limpar, sujeito, dados, anosEntre, juntar,
     pular() { pularAviso = true; },
     consumirPular() { const v = pularAviso; pularAviso = false; return v; }
   };
@@ -62,7 +66,6 @@ window.TelaIdentificacao = {
 
     function irPara(passo) { r.passo = passo; R.salvar(r); desenhar(); }
     function gravar() { R.salvar(r); }
-    function chaveDe() { return r.modo === 'PARA_OUTRO' ? 'colega' : 'eu'; }
 
     // Enter só passa ao campo seguinte; nunca envia.
     function foco(campos, i) {
@@ -79,23 +82,8 @@ window.TelaIdentificacao = {
       return chaveNome(inf.nomeGuerra || '') === chaveNome(p.nomeGuerra) && turma === p.turma ? inf.chave : null;
     }
 
-    // Depois dos dados de uma pessoa: do colega vai para "E você?"; da própria pessoa, para o período.
-    function depoisDe(k) {
-      if (k === 'colega') { irPara('voce'); return; }
-      r.passo = 'periodo'; R.salvar(r); C.ir('#autocadastro');
-    }
-
-    function passoQuem() {
-      const btn = ui.botao('Continuar', () => { if (r.modo) irPara('dados'); }, { desabilitado: !r.modo });
-      ui.montar(raiz, ui.tela({
-        etapa: [1, 6], voltar: () => C.ir('#inicio'), titulo: 'Para quem é este registro?',
-        corpo: [ui.escolhas([
-          { valor: 'PROPRIO', rotulo: 'Para mim' },
-          { valor: 'PARA_OUTRO', rotulo: 'Para outra pessoa' }
-        ], r.modo ? [r.modo] : [], (v) => { r.modo = v[0]; gravar(); btn.disabled = false; })],
-        acao: btn
-      }));
-    }
+    // Depois dos dados da pessoa, segue para o período.
+    function depoisDe() { r.passo = 'periodo'; R.salvar(r); C.ir('#autocadastro'); }
 
     function formPessoa(k, o) {
       const p = r[k];
@@ -134,45 +122,32 @@ window.TelaIdentificacao = {
         erros = e;
         if (Object.keys(e).length) { desenhar(); return; }
         p.nomeGuerra = String(p.nomeGuerra).trim();
-        if (k === 'eu') p.chave = chaveDoAparelho(p);
+        p.chave = chaveDoAparelho(p);
         gravar();
-        depoisDe(k);
+        depoisDe();
       }
       ui.montar(raiz, ui.tela({
-        etapa: [2, 6], voltar: o.voltar, titulo: o.titulo,
+        etapa: [1, R.TOTAL_ETAPAS], voltar: o.voltar, titulo: o.titulo,
         corpo: [ui.ficha(null, campos)], acao: ui.botao('Continuar', continuar)
       }));
     }
 
     function desenhar() {
       if (!r) return;
-      if (r.passo === 'quem') { passoQuem(); return; }
       if (!d) {
-        ui.montar(raiz, ui.tela({ etapa: [2, 6], voltar: () => irPara('quem'), titulo: 'Quem é você?', corpo: [ui.carregando('Carregando o registro…')] }));
+        ui.montar(raiz, ui.tela({ etapa: [1, R.TOTAL_ETAPAS], voltar: () => C.ir('#inicio'), titulo: 'Quem é você?', corpo: [ui.carregando('Carregando o registro…')] }));
         R.dados().then((dd) => { d = dd; if (location.hash === '#identificacao') desenhar(); });
         return;
       }
-      if (r.passo === 'voce') {
-        formPessoa('eu', {
-          titulo: 'Agora os seus dados (de quem está preenchendo)', rotuloNome: 'Seu nome de guerra',
-          exigeTurma: false, rotuloSemTurma: 'Prefiro não informar',
-          pedeWhatsApp: true, rotuloZap: 'Seu WhatsApp', notaZap: 'Não aparece para ninguém. Serve para saber quem informou.',
-          voltar: () => { erros = {}; irPara('dados'); }
-        });
-        return;
-      }
-      const k = chaveDe();
-      formPessoa(k, {
-        titulo: k === 'eu' ? 'Quem é você?' : 'Quem é o colega?',
-        rotuloNome: k === 'eu' ? 'Nome de guerra' : 'Nome de guerra do colega',
-        exigeTurma: k === 'eu', pedeWhatsApp: k === 'eu',
-        voltar: () => { erros = {}; irPara('quem'); }
+      formPessoa('eu', {
+        titulo: 'Quem é você?', rotuloNome: 'Nome de guerra', exigeTurma: true, pedeWhatsApp: true,
+        voltar: () => { erros = {}; C.ir('#inicio'); }
       });
     }
 
     function abrir(salvo) {
       r = salvo;
-      if (r.passo === 'existe') { r.passo = r.existeDe === 'eu' && r.modo === 'PARA_OUTRO' ? 'voce' : 'dados'; R.salvar(r); }
+      if (r.passo === 'quem' || r.passo === 'voce' || r.passo === 'existe') { r.passo = 'dados'; R.salvar(r); }
       if (!R.PASSOS_IDENTIFICACAO.includes(r.passo)) { C.ir('#autocadastro'); return; }
       desenhar();
     }
@@ -180,7 +155,7 @@ window.TelaIdentificacao = {
     const salvo = R.carregar();
     if (salvo && salvo.modo && !R.consumirPular()) {
       ui.montar(raiz, ui.tela({
-        etapa: [R.ETAPAS[salvo.passo] || 1, 6], voltar: () => C.ir('#inicio'), titulo: 'Continuar de onde parou?',
+        etapa: [R.ETAPAS[salvo.passo] || 1, R.TOTAL_ETAPAS], voltar: () => C.ir('#inicio'), titulo: 'Continuar de onde parou?',
         corpo: [ui.ficha('Registro em andamento', [
           ui.el('p', null, 'Você começou um registro neste aparelho. Quer continuar?')
         ])],

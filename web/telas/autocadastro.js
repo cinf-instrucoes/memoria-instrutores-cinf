@@ -1,4 +1,4 @@
-// Passos 3-6 do autocadastro: período, posto/promoção, função, revisão e envio. O rascunho vem de RegistroRascunho.
+// Passos 2-5 do autocadastro: período, posto/promoção, função, revisão e envio. O rascunho vem de RegistroRascunho.
 window.TelaAutocadastro = {
   render(raiz) {
     const C = window.CINF;
@@ -14,7 +14,7 @@ window.TelaAutocadastro = {
     const gravar = () => R.salvar(r);
     function irPara(passo) { r.passo = passo; gravar(); desenhar(); }
     function voltarParaIdentificacao() {
-      r.passo = r.modo === 'PARA_OUTRO' ? 'voce' : 'dados';
+      r.passo = 'dados';
       gravar(); R.pular(); C.ir('#identificacao');
     }
     const numeroOuNull = (v) => (v === '' ? null : Number(v));
@@ -59,11 +59,9 @@ window.TelaAutocadastro = {
       }
       desenharLista();
       atualizar();
-      const titulo = r.modo === 'PARA_OUTRO'
-        ? 'Anos em que ' + String(sj.nomeGuerra).trim() + ' foi instrutor do Curso de Infantaria (não conta outras funções na EsAO)'
-        : 'Anos em que você foi instrutor do Curso de Infantaria (não conta outras funções na EsAO)';
+      const titulo = 'Anos em que você foi instrutor do Curso de Infantaria (não conta outras funções na EsAO)';
       ui.montar(raiz, ui.tela({
-        etapa: [3, 6], voltar: voltarParaIdentificacao, titulo,
+        etapa: [2, R.TOTAL_ETAPAS], voltar: voltarParaIdentificacao, titulo,
         corpo: [lista, ui.botao('+ Adicionar outro período', () => {
           r.periodos.push({ chegada: null, saida: null, postoInicial: null, anoPromocao: null });
           gravar(); desenharLista(); atualizar();
@@ -100,7 +98,7 @@ window.TelaAutocadastro = {
         ]);
       });
       checar();
-      ui.montar(raiz, ui.tela({ etapa: [4, 6], voltar: () => irPara('periodo'), titulo: 'Posto ao chegar', corpo: fichas, acao: btn }));
+      ui.montar(raiz, ui.tela({ etapa: [3, R.TOTAL_ETAPAS], voltar: () => irPara('periodo'), titulo: 'Posto ao chegar', corpo: fichas, acao: btn }));
     }
 
     // ---------- passo 5: função ----------
@@ -173,7 +171,7 @@ window.TelaAutocadastro = {
         corpo.push(ui.botao('Voltar: a mesma função em todos os anos', () => { r.mudarFuncao = false; r.funcoesPorAno = {}; gravar(); desenhar(); }, { tipo: 'secundario' }));
       }
       checar();
-      ui.montar(raiz, ui.tela({ etapa: [5, 6], voltar: () => irPara('posto'), titulo: r.mudarFuncao ? 'Função' : 'Qual foi sua função?', corpo, acao: btn }));
+      ui.montar(raiz, ui.tela({ etapa: [4, R.TOTAL_ETAPAS], voltar: () => irPara('posto'), titulo: r.mudarFuncao ? 'Função' : 'Qual foi sua função?', corpo, acao: btn }));
     }
 
     // ---------- passo 6: revisão e envio ----------
@@ -282,7 +280,7 @@ window.TelaAutocadastro = {
         // Quem veio de #colegas/<ano> sem identificação volta para lá (cinf.retorno); senão segue para o ano do registro.
         const retorno = C.local.get('cinf.retorno');
         C.local.remover('cinf.retorno');
-        C.local.set('cinf.sucesso', Object.assign(estadoSucesso(res, itens.length, r.modo === 'PARA_OUTRO' ? itens : undefined), { proximo: retorno && typeof retorno.hash === 'string' && retorno.ate > Date.now() && /^#colegas(\/\d{4})?$/.test(retorno.hash) ? retorno.hash : '#colegas/' + itens[0].ano }));
+        C.local.set('cinf.sucesso', Object.assign(estadoSucesso(res, itens.length), { proximo: retorno && typeof retorno.hash === 'string' && retorno.ate > Date.now() && /^#colegas(\/\d{4})?$/.test(retorno.hash) ? retorno.hash : '#colegas/' + itens[0].ano }));
         C.ir('#sucesso');
       }
 
@@ -301,7 +299,7 @@ window.TelaAutocadastro = {
           }, { tipo: 'secundario' })));
       }
       corpo.push(msgs);
-      ui.montar(raiz, ui.tela({ etapa: [6, 6], voltar: () => irPara('funcao'), titulo: 'Confira', corpo, acao: btn }));
+      ui.montar(raiz, ui.tela({ etapa: [5, R.TOTAL_ETAPAS], voltar: () => irPara('funcao'), titulo: 'Confira', corpo, acao: btn }));
     }
 
     function desenhar() {
@@ -310,7 +308,7 @@ window.TelaAutocadastro = {
       (f || passoPeriodo)();
     }
 
-    ui.montar(raiz, ui.tela({ etapa: [R.ETAPAS[r.passo] || 3, 6], voltar: voltarParaIdentificacao, titulo: 'Carregando', corpo: [ui.carregando('Carregando o registro…')] }));
+    ui.montar(raiz, ui.tela({ etapa: [R.ETAPAS[r.passo] || 2, R.TOTAL_ETAPAS], voltar: voltarParaIdentificacao, titulo: 'Carregando', corpo: [ui.carregando('Carregando o registro…')] }));
     R.dados().then((dd) => {
       if (location.hash !== '#autocadastro') return;
       d = dd;
